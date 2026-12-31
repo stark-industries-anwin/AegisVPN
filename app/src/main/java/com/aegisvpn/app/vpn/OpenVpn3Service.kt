@@ -242,6 +242,34 @@ class OpenVpn3Service : VpnService() {
         var becameConnected = false
         var lastError: String? = null
         val connectedAt = AtomicLong(0L)
+        val recentLogs = ArrayDeque<String>()
+
+        fun recordLog(text: String) {
+            synchronized(recentLogs) {
+                if (recentLogs.size >= 10) recentLogs.removeFirst()
+                recentLogs.addLast(text)
+            }
+        }
+
+        fun formatError(eventName: String, info: String): String {
+            val base = if (info.isNotBlank()) "$eventName: $info" else eventName
+            val hint = synchronized(recentLogs) {
+                recentLogs.lastOrNull { line ->
+                    line.contains("AUTH_FAILED", true) ||
+                        line.contains("ERROR", true) ||
+                        line.contains("FAIL", true) ||
+                        line.contains("TLS", true) ||
+                        line.contains("cipher", true) ||
+                        line.contains("refused", true) ||
+                        line.contains("full", true)
+                } ?: recentLogs.lastOrNull()
+            }
+            return if (!hint.isNullOrBlank() && !base.contains(hint)) {
+                "$base\n${hint.take(140)}"
+            } else {
+                base
+            }
+        }
 
         val client = object : ClientAPI_OpenVPNClient() {
             private var tunBuilder: Builder = Builder()
@@ -393,6 +421,7 @@ class OpenVpn3Service : VpnService() {
                 val text = loginfo?.text?.trim().orEmpty()
                 if (text.isNotEmpty()) {
                     Log.d(TAG, "ovpn3: $text")
+                    recordLog(text)
                 }
             }
 
@@ -413,7 +442,7 @@ class OpenVpn3Service : VpnService() {
                 Log.d(TAG, "event [$name] error=${ev.error} fatal=${ev.fatal} info=$info")
 
                 if (ev.error || ev.fatal) {
-                    lastError = if (info.isNotBlank()) "$name: $info" else name
+                    lastError = formatError(name, info)
                 }
 
                 when (name) {
@@ -442,8 +471,7 @@ class OpenVpn3Service : VpnService() {
                         }
                     }
                     "AUTH_FAILED", "CONNECTION_TIMEOUT", "TRANSPORT_ERROR", "CLIENT_HALT", "CERT_VERIFY_FAIL", "TLS_VERSION_MIN" -> {
-                        lastError = if (info.isNotBlank()) "$name: $info" else name
-                        // Stop this failing relay so fallback moves quickly to the next one
+                        lastError = formatError(name, info)
                         if (!becameConnected) {
                             runCatching { stop() }
                         }
@@ -461,6 +489,8 @@ class OpenVpn3Service : VpnService() {
                 compressionMode = "asym"
                 enableLegacyAlgorithms = true
                 tlsCertProfileOverride = "legacy"
+                tlsVersionMinOverride = "tls_1_0"
+                tlsCipherList = "DEFAULT:@SECLEVEL=0"
                 allowUnusedAddrFamilies = "yes"
                 googleDnsFallback = true
                 connTimeout = 8
