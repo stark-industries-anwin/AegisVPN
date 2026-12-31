@@ -5,9 +5,12 @@ import com.aegisvpn.app.model.Formatters
 import com.aegisvpn.app.model.SplitTunnelMode
 import com.aegisvpn.app.model.UserSettings
 import com.aegisvpn.app.model.VpnProfile
+import com.aegisvpn.app.update.AppUpdater
 import com.aegisvpn.app.vpn.WireGuardConfigBuilder
 import com.wireguard.crypto.KeyPair
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -80,5 +83,40 @@ class VpnUnitTests {
         assertEquals("1.50 MB", Formatters.bytes((1.5 * 1024 * 1024).toLong()))
         assertEquals("00:45", Formatters.duration(45_000L))
         assertEquals("01:02:03", Formatters.duration((3600 + 120 + 3) * 1000L))
+    }
+
+    @Test
+    fun appUpdater_comparesSemanticVersions() {
+        assertTrue(AppUpdater.isNewerVersion("v1.2.0", "1.1.0"))
+        assertTrue(AppUpdater.isNewerVersion("v1.1.1", "1.1.0"))
+        assertTrue(AppUpdater.isNewerVersion("2.0.0", "v1.9.9"))
+        assertFalse(AppUpdater.isNewerVersion("v1.1.0", "1.1.0"))
+        assertFalse(AppUpdater.isNewerVersion("v1.0.9", "1.1.0"))
+    }
+
+    @Test
+    fun appUpdater_parsesGitHubReleaseJson() {
+        val sampleJson = """
+            {
+              "tag_name": "v1.2.0",
+              "body": "Faster DoH caching and UI polish",
+              "html_url": "https://github.com/stark-industries-anwin/AegisVPN/releases/tag/v1.2.0",
+              "assets": [
+                {
+                  "name": "AegisVPN-v1.2.0.apk",
+                  "size": 32500000,
+                  "digest": "sha256:abcdef0123456789",
+                  "browser_download_url": "https://example.com/AegisVPN-v1.2.0.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+        val info = AppUpdater.parseLatestReleaseJson(sampleJson)
+        assertNotNull(info)
+        assertEquals("1.2.0", info?.version)
+        assertEquals("v1.2.0", info?.tagName)
+        assertEquals("AegisVPN-v1.2.0.apk", info?.apkFileName)
+        assertEquals(32500000L, info?.apkSizeBytes)
+        assertEquals("abcdef0123456789", info?.expectedSha256)
     }
 }

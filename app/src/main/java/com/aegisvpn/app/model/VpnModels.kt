@@ -129,7 +129,9 @@ data class UserSettings(
     val splitTunnelMode: SplitTunnelMode = SplitTunnelMode.OFF,
     val splitTunnelApps: Set<String> = emptySet(),
     val autoConnectOnBoot: Boolean = false,
-    val overrideWireGuardDns: Boolean = false
+    val overrideWireGuardDns: Boolean = false,
+    val autoCheckUpdates: Boolean = true,
+    val lastUpdateCheckMs: Long = 0L
 )
 
 object Formatters {

@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -30,6 +31,8 @@ class VpnPreferences(private val context: Context) {
         val SPLIT_APPS = stringSetPreferencesKey("split_tunnel_apps")
         val AUTO_CONNECT_BOOT = booleanPreferencesKey("auto_connect_on_boot")
         val OVERRIDE_WG_DNS = booleanPreferencesKey("override_wg_dns")
+        val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
+        val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
     }
 
     val settingsFlow: Flow<UserSettings> = context.aegisDataStore.data.map { prefs ->
@@ -44,7 +47,9 @@ class VpnPreferences(private val context: Context) {
             } ?: SplitTunnelMode.OFF,
             splitTunnelApps = prefs[Keys.SPLIT_APPS] ?: emptySet(),
             autoConnectOnBoot = prefs[Keys.AUTO_CONNECT_BOOT] ?: false,
-            overrideWireGuardDns = prefs[Keys.OVERRIDE_WG_DNS] ?: false
+            overrideWireGuardDns = prefs[Keys.OVERRIDE_WG_DNS] ?: false,
+            autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
+            lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L
         )
     }
 
@@ -92,5 +97,13 @@ class VpnPreferences(private val context: Context) {
 
     suspend fun setOverrideWireGuardDns(enabled: Boolean) {
         context.aegisDataStore.edit { it[Keys.OVERRIDE_WG_DNS] = enabled }
+    }
+
+    suspend fun setAutoCheckUpdates(enabled: Boolean) {
+        context.aegisDataStore.edit { it[Keys.AUTO_CHECK_UPDATES] = enabled }
+    }
+
+    suspend fun setLastUpdateCheckMs(timestampMs: Long) {
+        context.aegisDataStore.edit { it[Keys.LAST_UPDATE_CHECK_MS] = timestampMs }
     }
 }

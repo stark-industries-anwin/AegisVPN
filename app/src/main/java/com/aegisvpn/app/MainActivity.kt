@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
                         val safeName = profile.name.replace(Regex("[^a-zA-Z0-9_-]"), "_")
                         exportConfigLauncher.launch("$safeName.conf")
                     },
+                    onInstallUpdateApk = ::installUpdateApk,
                     onOpenSystemVpnSettings = {
                         runCatching {
                             startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
@@ -107,6 +108,19 @@ class MainActivity : ComponentActivity() {
                     onRequestAddTile = ::requestAddQuickSettingsTile
                 )
             }
+        }
+    }
+
+    private fun installUpdateApk(apkFile: java.io.File) {
+        if (!viewModel.canInstallPackages()) {
+            viewModel.showMessage("Allow AegisVPN to install updates, then tap Install Now again")
+            runCatching { startActivity(viewModel.buildInstallSettingsIntent()) }
+            return
+        }
+        runCatching {
+            startActivity(viewModel.buildInstallApkIntent(apkFile))
+        }.onFailure { err ->
+            viewModel.showMessage("Unable to launch installer: ${err.message}")
         }
     }
 

@@ -2,6 +2,10 @@
 
 A modern dark-obsidian Android VPN app combining a **WireGuard Go client** with a **zero-server Encrypted DNS (DNS-over-HTTPS) shield**.
 
+## Download
+
+Grab the latest installable APK from **[GitHub Releases](https://github.com/stark-industries-anwin/AegisVPN/releases/latest)**.
+
 ## Features
 
 - **Dual VPN Engine**
@@ -13,20 +17,24 @@ A modern dark-obsidian Android VPN app combining a **WireGuard Go client** with 
   - Manual profile builder with built-in Curve25519 keypair generation.
   - Profiles are encrypted at rest with hardware-backed **Android Keystore AES-256-GCM**.
 - **Split Tunneling**: `All Apps`, `Exclude Apps`, or `Include Only` modes with search and real installed app icons.
+- **Automatic In-App Updates**:
+  - Checks [GitHub Releases](https://github.com/stark-industries-anwin/AegisVPN/releases/latest) automatically on launch (throttled to every 6 hours, toggleable in **Settings**).
+  - Manual **Check for updates** option with live download progress, SHA-256 verification (when GitHub provides asset digests), and one-tap installation via `FileProvider`.
+  - Pushing a `v*` tag triggers [android-release.yml](.github/workflows/android-release.yml) to run tests, build the APK, and publish a new GitHub Release automatically.
 - **Live Telemetry & Controls**:
   - Animated obsidian/emerald/cyan power orb, session timer, download/upload speeds, and real-time Canvas sparkline graph.
   - Persistent foreground notification with live status, uptime chronometer, speed/query count, and one-tap **Disconnect** action.
   - **Quick Settings Tile** (`AegisTileService`) and **Auto-connect on boot** (`BootReceiver`).
   - Direct shortcut to Android system VPN settings for Always-on VPN & Kill Switch.
 
+> **Signing note for in-place updates:** Android requires updates installed over an existing app to share the same signing certificate. For seamless upgrades from CI-built releases, configure a persistent release keystore in GitHub Secrets rather than mixing local and CI debug keys.
+
 ## Build & Install
 
 ```bash
-cd /home/antigravity/AegisVPN
 gradle assembleDebug testDebugUnitTest
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 - **Package ID**: `com.aegisvpn.app`
 - **SDK**: `minSdk 26`, `targetSdk 35`, `compileSdk 35`
-- **Built APK**: `app/build/outputs/apk/debug/app-debug.apk`

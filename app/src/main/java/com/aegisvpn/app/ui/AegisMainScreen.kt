@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.aegisvpn.app.model.VpnProfile
+import com.aegisvpn.app.ui.components.UpdateDialog
 import com.aegisvpn.app.ui.screens.HomeScreen
 import com.aegisvpn.app.ui.screens.ProfilesScreen
 import com.aegisvpn.app.ui.screens.SettingsScreen
@@ -48,6 +49,7 @@ import com.aegisvpn.app.ui.theme.ObsidianCardElevated
 import com.aegisvpn.app.ui.theme.ObsidianSurface
 import com.aegisvpn.app.ui.theme.TextMuted
 import com.aegisvpn.app.ui.theme.TextPrimary
+import java.io.File
 
 private enum class AegisTab(val label: String, val icon: ImageVector) {
     HOME("Shield", Icons.Rounded.Shield),
@@ -62,10 +64,12 @@ fun AegisMainScreen(
     onToggleConnection: () -> Unit,
     onRequestImportFile: () -> Unit,
     onRequestExportFile: (VpnProfile) -> Unit,
+    onInstallUpdateApk: (File) -> Unit,
     onOpenSystemVpnSettings: () -> Unit,
     onRequestAddTile: () -> Unit
 ) {
     val runtime by viewModel.runtimeState.collectAsState()
+    val updateState by viewModel.updateState.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val profiles by viewModel.profiles.collectAsState()
     val apps by viewModel.apps.collectAsState()
@@ -179,9 +183,12 @@ fun AegisMainScreen(
                     )
                     AegisTab.SETTINGS -> SettingsScreen(
                         settings = settings,
+                        updateState = updateState,
                         onSelectDns = viewModel::selectDns,
                         onToggleAutoConnect = viewModel::setAutoConnectOnBoot,
                         onToggleOverrideWgDns = viewModel::setOverrideWireGuardDns,
+                        onToggleAutoCheckUpdates = viewModel::setAutoCheckUpdates,
+                        onCheckForUpdates = viewModel::checkForUpdates,
                         onOpenSystemVpnSettings = onOpenSystemVpnSettings,
                         onRequestAddTile = onRequestAddTile
                     )
@@ -189,4 +196,13 @@ fun AegisMainScreen(
             }
         }
     }
+
+    UpdateDialog(
+        updateState = updateState,
+        onDownload = { release ->
+            viewModel.downloadUpdate(release, onReady = onInstallUpdateApk)
+        },
+        onInstall = onInstallUpdateApk,
+        onDismiss = viewModel::dismissUpdate
+    )
 }

@@ -22,6 +22,8 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,8 +36,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aegisvpn.app.BuildConfig
 import com.aegisvpn.app.model.DnsProvider
 import com.aegisvpn.app.model.UserSettings
+import com.aegisvpn.app.update.UpdateState
 import com.aegisvpn.app.ui.components.ObsidianCard
 import com.aegisvpn.app.ui.theme.CyanAccent
 import com.aegisvpn.app.ui.theme.EmeraldPrimary
@@ -50,9 +54,12 @@ import com.aegisvpn.app.ui.theme.TextSecondary
 @Composable
 fun SettingsScreen(
     settings: UserSettings,
+    updateState: UpdateState,
     onSelectDns: (DnsProvider) -> Unit,
     onToggleAutoConnect: (Boolean) -> Unit,
     onToggleOverrideWgDns: (Boolean) -> Unit,
+    onToggleAutoCheckUpdates: (Boolean) -> Unit,
+    onCheckForUpdates: () -> Unit,
     onOpenSystemVpnSettings: () -> Unit,
     onRequestAddTile: () -> Unit
 ) {
@@ -205,6 +212,61 @@ fun SettingsScreen(
             }
         }
 
+        Spacer(modifier = Modifier.height(22.dp))
+
+        Text(
+            text = "APP UPDATES",
+            style = MaterialTheme.typography.labelSmall,
+            color = TextMuted
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+
+        ObsidianCard(modifier = Modifier.fillMaxWidth()) {
+            ToggleSettingRow(
+                icon = Icons.Rounded.SystemUpdate,
+                title = "Automatic update check",
+                subtitle = "Check GitHub Releases automatically when you open AegisVPN",
+                checked = settings.autoCheckUpdates,
+                onCheckedChange = onToggleAutoCheckUpdates
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        ObsidianCard(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { if (updateState !is UpdateState.Checking) onCheckForUpdates() }
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (updateState is UpdateState.Checking) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = EmeraldPrimary
+                    )
+                } else {
+                    Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = EmeraldPrimary)
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Check for updates", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = when (updateState) {
+                            is UpdateState.Checking -> "Checking GitHub Releases…"
+                            is UpdateState.UpToDate -> "Up to date (v${BuildConfig.VERSION_NAME})"
+                            is UpdateState.Available -> "New version ${updateState.release.tagName} available"
+                            is UpdateState.Downloading -> "Downloading update…"
+                            is UpdateState.ReadyToInstall -> "Ready to install ${updateState.release.tagName}"
+                            is UpdateState.Error -> updateState.message
+                            UpdateState.Idle -> "Current version v${BuildConfig.VERSION_NAME} • GitHub Releases"
+                        },
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextMuted)
+            }
+        }
+
         Spacer(modifier = Modifier.height(16.dp))
 
         ObsidianCard(modifier = Modifier.fillMaxWidth()) {
@@ -212,7 +274,7 @@ fun SettingsScreen(
                 Icon(Icons.Rounded.Shield, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
-                    Text("AegisVPN v1.0.0", style = MaterialTheme.typography.titleMedium)
+                    Text("AegisVPN v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
                     Text(
                         "Zero telemetry • Profiles encrypted with hardware-backed Android Keystore • Powered by WireGuard Go & RFC 8484 DoH",
                         style = MaterialTheme.typography.bodyMedium,

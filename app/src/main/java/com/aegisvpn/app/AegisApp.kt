@@ -4,6 +4,7 @@ import android.app.Application
 import com.aegisvpn.app.data.InstalledAppsRepository
 import com.aegisvpn.app.data.ProfileRepository
 import com.aegisvpn.app.data.VpnPreferences
+import com.aegisvpn.app.update.AppUpdater
 import com.aegisvpn.app.vpn.VpnController
 import com.aegisvpn.app.vpn.VpnNotifications
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +23,8 @@ class AegisApp : Application() {
         private set
     lateinit var vpnController: VpnController
         private set
+    lateinit var appUpdater: AppUpdater
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -29,6 +32,7 @@ class AegisApp : Application() {
         profileRepository = ProfileRepository(this)
         installedAppsRepository = InstalledAppsRepository(this)
         vpnController = VpnController(this, preferences, profileRepository)
+        appUpdater = AppUpdater(this)
         VpnNotifications.ensureChannel(this)
 
         appScope.launch {

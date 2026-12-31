@@ -13,6 +13,9 @@ import com.aegisvpn.app.model.VpnMode
 import com.aegisvpn.app.model.VpnProfile
 import com.aegisvpn.app.model.VpnRuntimeState
 import com.aegisvpn.app.model.VpnStatus
+import com.aegisvpn.app.update.AppUpdater
+import com.aegisvpn.app.update.ReleaseInfo
+import com.aegisvpn.app.update.UpdateState
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -21,6 +24,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.File
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as AegisApp
@@ -28,8 +32,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val profilesRepo = app.profileRepository
     private val appsRepo = app.installedAppsRepository
     private val controller = app.vpnController
+    private val updater = app.appUpdater
 
     val runtimeState: StateFlow<VpnRuntimeState> = controller.state
+    val updateState: StateFlow<UpdateState> = updater.state
     val settings: StateFlow<UserSettings> = prefs.settingsFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -45,6 +51,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _toastMessage = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val toastMessage = _toastMessage.asSharedFlow()
+
+    init {
+        viewModelScope.launch {
+            val current = prefs.current()
+            val sixHoursMs = 6L * 60L * 60L * 1000L
+            val now = System.currentTimeMillis()
+            if (current.autoCheckUpdates && now - current.lastUpdateCheckMs >= sixHoursMs) {
+                prefs.setLastUpdateCheckMs(now)
+                updater.checkForUpdates(silentIfUpToDate = true)
+            }
+        }
+    }
 
     fun prepareVpnPermission(): Intent? = controller.prepareVpnPermission()
 
@@ -184,6 +202,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             prefs.setOverrideWireGuardDns(enabled)
         }
+    }
+
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        viewModelScope.launch {
+            prefs.setAutoCheckUpdates(enabled)
+        }
+    }
+
+    fun checkForUpdates() {
+        viewModelScope.launch {
+            prefs.setLastUpdateCheckMs(System.currentTimeMillis())
+            val found = updater.checkForUpdates(silentIfUpToDate = false)
+            if (found == null) {
+                when (val s = updater.state.value) {
+                    is UpdateState.UpToDate -> _toastMessage.tryEmit("You're on the latest version (v${s.currentVersion})")
+                    is UpdateState.Error -> _toastMessage.tryEmit(s.message)
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    fun downloadUpdate(release: ReleaseInfo, onReady: (File) -> Unit) {
+        viewModelScope.launch {
+            val file = updater.downloadUpdate(release)
+            if (file != null) {
+                onReady(file)
+            } else {
+                val err = (updater.state.value as? UpdateState.Error)?.message ?: "Download failed"
+                _toastMessage.tryEmit(err)
+            }
+        }
+    }
+
+    fun canInstallPackages(): Boolean = updater.canInstallPackages()
+
+    fun buildInstallSettingsIntent(): Intent = updater.buildInstallSettingsIntent()
+
+    fun buildInstallApkIntent(apkFile: File): Intent = updater.buildInstallApkIntent(apkFile)
+
+    fun dismissUpdate() {
+        updater.dismiss()
     }
 
     fun showMessage(msg: String) {
