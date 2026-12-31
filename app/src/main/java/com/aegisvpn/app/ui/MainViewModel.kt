@@ -1,0 +1,192 @@
+package com.aegisvpn.app.ui
+
+import android.app.Application
+import android.content.Intent
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.aegisvpn.app.AegisApp
+import com.aegisvpn.app.model.AppInfo
+import com.aegisvpn.app.model.DnsProvider
+import com.aegisvpn.app.model.SplitTunnelMode
+import com.aegisvpn.app.model.UserSettings
+import com.aegisvpn.app.model.VpnMode
+import com.aegisvpn.app.model.VpnProfile
+import com.aegisvpn.app.model.VpnRuntimeState
+import com.aegisvpn.app.model.VpnStatus
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as AegisApp
+    private val prefs = app.preferences
+    private val profilesRepo = app.profileRepository
+    private val appsRepo = app.installedAppsRepository
+    private val controller = app.vpnController
+
+    val runtimeState: StateFlow<VpnRuntimeState> = controller.state
+    val settings: StateFlow<UserSettings> = prefs.settingsFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = UserSettings()
+    )
+    val profiles: StateFlow<List<VpnProfile>> = profilesRepo.profiles
+
+    private val _apps = MutableStateFlow<List<AppInfo>>(emptyList())
+    val apps: StateFlow<List<AppInfo>> = _apps.asStateFlow()
+
+    private val _appsLoading = MutableStateFlow(false)
+    val appsLoading: StateFlow<Boolean> = _appsLoading.asStateFlow()
+
+    private val _toastMessage = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val toastMessage = _toastMessage.asSharedFlow()
+
+    fun prepareVpnPermission(): Intent? = controller.prepareVpnPermission()
+
+    fun toggleConnection() {
+        controller.toggleCurrent()
+    }
+
+    fun connectAfterPermission() {
+        controller.connect()
+    }
+
+    fun dismissError() {
+        controller.clearError()
+    }
+
+    fun selectMode(mode: VpnMode) {
+        viewModelScope.launch {
+            prefs.setMode(mode)
+            if (runtimeState.value.status == VpnStatus.CONNECTED &&
+                runtimeState.value.activeMode != mode
+            ) {
+                _toastMessage.tryEmit("Reconnect to switch to ${mode.label}")
+            }
+        }
+    }
+
+    fun selectDns(provider: DnsProvider) {
+        viewModelScope.launch {
+            prefs.setDnsProvider(provider)
+            if (runtimeState.value.status == VpnStatus.CONNECTED &&
+                runtimeState.value.activeMode == VpnMode.ENCRYPTED_DNS
+            ) {
+                controller.connect()
+                _toastMessage.tryEmit("Switched Encrypted DNS to ${provider.displayName}")
+            } else {
+                _toastMessage.tryEmit("Selected ${provider.displayName} DoH")
+            }
+        }
+    }
+
+    fun selectProfile(profile: VpnProfile) {
+        viewModelScope.launch {
+            prefs.setActiveProfileId(profile.id)
+            prefs.setMode(VpnMode.WIREGUARD)
+            _toastMessage.tryEmit("Selected \"${profile.name}\"")
+        }
+    }
+
+    fun importConfig(name: String, rawConfig: String) {
+        viewModelScope.launch {
+            profilesRepo.importProfile(name, rawConfig)
+                .onSuccess { profile ->
+                    prefs.setActiveProfileId(profile.id)
+                    prefs.setMode(VpnMode.WIREGUARD)
+                    _toastMessage.tryEmit("Imported \"${profile.name}\"")
+                }
+                .onFailure { err ->
+                    _toastMessage.tryEmit("Invalid WireGuard config: ${err.message}")
+                }
+        }
+    }
+
+    fun saveManualProfile(
+        name: String,
+        privateKey: String,
+        address: String,
+        dns: String,
+        peerPublicKey: String,
+        presharedKey: String,
+        endpoint: String,
+        allowedIps: String,
+        keepalive: String
+    ) {
+        val raw = profilesRepo.buildConfigText(
+            privateKey = privateKey,
+            address = address,
+            dns = dns,
+            peerPublicKey = peerPublicKey,
+            presharedKey = presharedKey,
+            endpoint = endpoint,
+            allowedIps = allowedIps,
+            keepalive = keepalive
+        )
+        importConfig(name.ifBlank { endpoint.substringBefore(":") }, raw)
+    }
+
+    fun generateKeyPair(): Pair<String, String> = profilesRepo.generateKeyPair()
+
+    fun deleteProfile(profile: VpnProfile) {
+        viewModelScope.launch {
+            val wasActive = settings.value.activeProfileId == profile.id
+            profilesRepo.deleteProfile(profile.id)
+            if (wasActive) {
+                prefs.setActiveProfileId(profilesRepo.profiles.value.firstOrNull()?.id)
+            }
+            _toastMessage.tryEmit("Deleted \"${profile.name}\"")
+        }
+    }
+
+    fun ensureAppsLoaded() {
+        if (_apps.value.isNotEmpty() || _appsLoading.value) return
+        viewModelScope.launch {
+            _appsLoading.value = true
+            _apps.value = appsRepo.getApps(includeSystem = false)
+            _appsLoading.value = false
+        }
+    }
+
+    fun setSplitTunnelMode(mode: SplitTunnelMode) {
+        viewModelScope.launch {
+            prefs.setSplitTunnelMode(mode)
+        }
+    }
+
+    fun toggleSplitTunnelApp(packageName: String) {
+        viewModelScope.launch {
+            prefs.toggleSplitTunnelApp(packageName)
+        }
+    }
+
+    fun clearSplitTunnelApps() {
+        viewModelScope.launch {
+            prefs.clearSplitTunnelApps()
+        }
+    }
+
+    fun setAutoConnectOnBoot(enabled: Boolean) {
+        viewModelScope.launch {
+            prefs.setAutoConnectOnBoot(enabled)
+            _toastMessage.tryEmit(
+                if (enabled) "Auto-connect on boot enabled" else "Auto-connect on boot disabled"
+            )
+        }
+    }
+
+    fun setOverrideWireGuardDns(enabled: Boolean) {
+        viewModelScope.launch {
+            prefs.setOverrideWireGuardDns(enabled)
+        }
+    }
+
+    fun showMessage(msg: String) {
+        _toastMessage.tryEmit(msg)
+    }
+}
