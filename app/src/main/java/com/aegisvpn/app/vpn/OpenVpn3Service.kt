@@ -45,9 +45,28 @@ class OpenVpn3Service : VpnService() {
         val isConnected = AtomicBoolean(false)
         val rxBytes = AtomicLong(0L)
         val txBytes = AtomicLong(0L)
+        private val nativeLoaded = AtomicBoolean(false)
 
         @Volatile
         private var activeClient: ClientAPI_OpenVPNClient? = null
+
+        fun ensureNativeLibraryLoaded(): Throwable? {
+            if (nativeLoaded.get()) return null
+            return synchronized(this) {
+                if (nativeLoaded.get()) {
+                    null
+                } else {
+                    try {
+                        System.loadLibrary("ovpn3")
+                        nativeLoaded.set(true)
+                        null
+                    } catch (t: Throwable) {
+                        Log.e(TAG, "Failed to load native libovpn3.so", t)
+                        t
+                    }
+                }
+            }
+        }
 
         fun refreshTransportStats() {
             val client = activeClient ?: return
@@ -109,6 +128,12 @@ class OpenVpn3Service : VpnService() {
 
         scope.launch {
             try {
+                val loadError = ensureNativeLibraryLoaded()
+                if (loadError != null) {
+                    failAndStop("OpenVPN engine failed to load: ${loadError.message ?: loadError.javaClass.simpleName}")
+                    return@launch
+                }
+
                 if (app.vpnGateRepository.servers.value.isEmpty()) {
                     app.vpnGateRepository.loadCached()
                 }
@@ -162,10 +187,10 @@ class OpenVpn3Service : VpnService() {
                 if (!stopRequested.get()) {
                     failAndStop(lastFailureReason)
                 }
-            } catch (e: Exception) {
-                Log.e(TAG, "OpenVPN launcher error", e)
+            } catch (t: Throwable) {
+                Log.e(TAG, "OpenVPN launcher error", t)
                 if (!stopRequested.get()) {
-                    failAndStop(e.message ?: "Unable to start OpenVPN engine")
+                    failAndStop(t.message ?: t.javaClass.simpleName)
                 }
             }
         }
@@ -415,8 +440,8 @@ class OpenVpn3Service : VpnService() {
                 return AttemptResult(becameConnected, msg)
             }
             AttemptResult(becameConnected, lastError)
-        } catch (e: Exception) {
-            AttemptResult(becameConnected, e.message ?: "OpenVPN native error")
+        } catch (t: Throwable) {
+            AttemptResult(becameConnected, t.message ?: t.javaClass.simpleName)
         } finally {
             isConnected.set(false)
             if (activeClient === client) {
