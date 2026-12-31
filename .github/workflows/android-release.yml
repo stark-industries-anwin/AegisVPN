@@ -17,7 +17,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -27,26 +27,33 @@ jobs:
         with:
           gradle-version: '8.8'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Ensure Android SDK 35 is installed
+        run: |
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Run Unit Tests & Build APK
         run: gradle --no-daemon testDebugUnitTest assembleDebug
 
-      - name: Rename APK Artifact
+      - name: Prepare APK Artifact & Checksum
         run: |
           VERSION="${GITHUB_REF_NAME:-main}"
-          cp app/build/outputs/apk/debug/app-debug.apk "AegisVPN-${VERSION}.apk"
+          APK_NAME="AegisVPN-${VERSION}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "${APK_NAME}"
+          sha256sum "${APK_NAME}" > "${APK_NAME}.sha256"
+          cat "${APK_NAME}.sha256"
 
       - name: Upload APK Workflow Artifact
         uses: actions/upload-artifact@v4
         with:
           name: AegisVPN-APK
-          path: AegisVPN-*.apk
+          path: AegisVPN-*
 
       - name: Publish GitHub Release (on version tags)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: AegisVPN-*.apk
+          files: |
+            AegisVPN-*.apk
+            AegisVPN-*.sha256
           generate_release_notes: true
