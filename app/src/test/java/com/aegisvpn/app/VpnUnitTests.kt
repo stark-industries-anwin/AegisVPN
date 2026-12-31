@@ -172,7 +172,8 @@ class VpnUnitTests {
         assertEquals("JP", parsed[0].countryCode)
         assertEquals(12, parsed[0].pingMs)
         assertEquals(450f, parsed[0].speedMbps, 0.1f)
-        assertTrue(parsed[0].ovpnConfig.contains("resolv-retry 15"))
+        assertTrue(parsed[0].ovpnConfig.contains("resolv-retry 10"))
+        assertTrue(parsed[0].ovpnConfig.contains("data-ciphers-fallback AES-128-CBC"))
         assertFalse(parsed[0].ovpnConfig.contains("resolv-retry infinite"))
     }
 }

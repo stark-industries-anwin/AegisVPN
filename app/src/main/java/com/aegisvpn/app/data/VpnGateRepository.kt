@@ -46,13 +46,16 @@ class VpnGateRepository(private val context: Context) {
                 .map { it.trimEnd() }
                 .filterNot { line ->
                     val t = line.trim().lowercase()
-                    t.startsWith("resolv-retry ") || t.startsWith("setenv opt block-outside-dns")
+                    t.startsWith("resolv-retry ") ||
+                        t.startsWith("setenv opt block-outside-dns") ||
+                        t.startsWith("data-ciphers-fallback ")
                 }
             return buildString {
                 for (line in cleanedLines) {
                     appendLine(line)
                 }
-                appendLine("resolv-retry 15")
+                appendLine("data-ciphers-fallback AES-128-CBC")
+                appendLine("resolv-retry 10")
             }
         }
 

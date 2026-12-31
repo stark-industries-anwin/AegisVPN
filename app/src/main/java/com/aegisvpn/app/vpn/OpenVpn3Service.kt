@@ -43,7 +43,8 @@ class OpenVpn3Service : VpnService() {
         const val EXTRA_COUNTRY_CODE = "extra_country_code"
         const val EXTRA_SERVER_ID = "extra_server_id"
 
-        private const val MAX_FALLBACK_ATTEMPTS = 4
+        private const val MAX_FALLBACK_ATTEMPTS = 10
+        private const val TCP_PROBE_TIMEOUT_MS = 2200
 
         val isRunning = AtomicBoolean(false)
         val isConnected = AtomicBoolean(false)
@@ -179,6 +180,14 @@ class OpenVpn3Service : VpnService() {
                         endpoint = attemptLabel,
                         connectedSinceMs = System.currentTimeMillis()
                     )
+
+                    // Skip unreachable TCP relays in ~2s instead of waiting for full OpenVPN timeout
+                    val tcpTarget = extractTcpRemote(server.ovpnConfig)
+                    if (tcpTarget != null && !isTcpReachable(tcpTarget.first, tcpTarget.second)) {
+                        lastFailureReason = "Relay ${server.ip}:${tcpTarget.second} unreachable on your network"
+                        Log.w(TAG, "Fast-skipping unreachable TCP relay ${server.ip}:${tcpTarget.second}")
+                        continue
+                    }
 
                     val result = runSingleServer(server, settings.splitTunnelMode, settings.splitTunnelApps)
                     if (stopRequested.get() || result.connected) {
@@ -454,7 +463,7 @@ class OpenVpn3Service : VpnService() {
                 tlsCertProfileOverride = "legacy"
                 allowUnusedAddrFamilies = "yes"
                 googleDnsFallback = true
-                connTimeout = 12
+                connTimeout = 8
                 retryOnAuthFailed = false
                 allowLocalLanAccess = false
                 info = true
@@ -465,15 +474,15 @@ class OpenVpn3Service : VpnService() {
                 return AttemptResult(false, "Config error: ${eval.message}")
             }
 
-            if (!eval.autologin) {
-                val creds = ClientAPI_ProvideCreds().apply {
-                    username = "vpn"
-                    password = "vpn"
-                }
-                val credStatus = client.provide_creds(creds)
-                if (credStatus.error) {
-                    return AttemptResult(false, "Auth setup failed: ${credStatus.message}")
-                }
+            // Always supply VPNGate anonymous credentials — some SoftEther relays reject missing creds
+            val creds = ClientAPI_ProvideCreds().apply {
+                username = "vpn"
+                password = "vpn"
+                cachePassword = true
+            }
+            val credStatus = client.provide_creds(creds)
+            if (credStatus.error) {
+                Log.w(TAG, "provide_creds warning: ${credStatus.message}")
             }
 
             val status = client.connect()
@@ -490,6 +499,34 @@ class OpenVpn3Service : VpnService() {
                 activeClient = null
             }
             runCatching { client.delete() }
+        }
+    }
+
+    private fun extractTcpRemote(ovpnConfig: String): Pair<String, Int>? {
+        val isTcp = ovpnConfig.lineSequence().any {
+            it.trim().lowercase().startsWith("proto tcp")
+        }
+        if (!isTcp) return null
+        val remoteLine = ovpnConfig.lineSequence().firstOrNull {
+            it.trim().lowercase().startsWith("remote ")
+        } ?: return null
+        val parts = remoteLine.trim().split(Regex("\\s+"))
+        if (parts.size < 3) return null
+        val host = parts[1].trim()
+        val port = parts[2].trim().toIntOrNull() ?: return null
+        return if (host.isNotBlank() && port in 1..65535) host to port else null
+    }
+
+    private fun isTcpReachable(host: String, port: Int): Boolean {
+        val socket = java.net.Socket()
+        return try {
+            protect(socket)
+            socket.connect(java.net.InetSocketAddress(host, port), TCP_PROBE_TIMEOUT_MS)
+            true
+        } catch (_: Exception) {
+            false
+        } finally {
+            runCatching { socket.close() }
         }
     }
 
