@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.aegisvpn.app.model.Formatters
 import com.aegisvpn.app.model.SplitTunnelMode
 import com.aegisvpn.app.model.UserSettings
+import com.aegisvpn.app.model.VpnCountry
 import com.aegisvpn.app.model.VpnMode
 import com.aegisvpn.app.model.VpnProfile
 import com.aegisvpn.app.model.VpnRuntimeState
@@ -79,8 +80,12 @@ fun HomeScreen(
     runtime: VpnRuntimeState,
     settings: UserSettings,
     activeProfile: VpnProfile?,
+    selectedCountry: VpnCountry,
+    countryServerCount: Int,
+    countryPingMs: Long?,
     onToggleConnection: () -> Unit,
     onSelectMode: (VpnMode) -> Unit,
+    onOpenCountryPicker: () -> Unit,
     onOpenProfiles: () -> Unit,
     onOpenSplitTunnel: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -270,6 +275,68 @@ fun HomeScreen(
             )
 
             Spacer(modifier = Modifier.height(22.dp))
+
+            // Prominent Country Selector Card
+            ObsidianCard(
+                modifier = Modifier.fillMaxWidth(),
+                borderColor = if (isConnected) EmeraldPrimary.copy(alpha = 0.45f) else CyanAccent.copy(alpha = 0.35f),
+                onClick = onOpenCountryPicker
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(ObsidianCardElevated),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(text = selectedCountry.flag, fontSize = 24.sp)
+                    }
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "COUNTRY / LOCATION",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted
+                        )
+                        Text(
+                            text = selectedCountry.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = when {
+                                countryServerCount > 0 && countryPingMs != null ->
+                                    "${selectedCountry.city} • ${countryPingMs} ms"
+                                countryServerCount > 0 ->
+                                    "${selectedCountry.city} • $countryServerCount server(s)"
+                                else ->
+                                    "${selectedCountry.city} • Tap to configure"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (countryServerCount > 0) EmeraldPrimary else TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = "Change",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = CyanAccent
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = "Select country",
+                        tint = CyanAccent
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Active Endpoint / Provider Selector Card
             val targetTitle = if (settings.selectedMode == VpnMode.ENCRYPTED_DNS) {

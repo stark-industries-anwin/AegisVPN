@@ -1,6 +1,7 @@
 package com.aegisvpn.app.data
 
 import android.content.Context
+import com.aegisvpn.app.model.VpnCountries
 import com.aegisvpn.app.model.VpnProfile
 import com.wireguard.config.Config
 import com.wireguard.crypto.KeyPair
@@ -38,17 +39,22 @@ class ProfileRepository(private val context: Context) {
                 for (i in 0 until array.length()) {
                     val obj = array.getJSONObject(i)
                     val configText = obj.getString("configText")
+                    val name = obj.getString("name")
                     val parsed = parseSummary(configText)
+                    val storedCountry = obj.optString("countryCode").takeIf { it.isNotBlank() }
+                    val resolvedCountry = storedCountry
+                        ?: VpnCountries.detectCountryCode(name, parsed.endpoint)
                     add(
                         VpnProfile(
                             id = obj.getString("id"),
-                            name = obj.getString("name"),
+                            name = name,
                             endpoint = parsed.endpoint,
                             address = parsed.address,
                             publicKey = parsed.publicKey,
                             allowedIps = parsed.allowedIps,
                             dnsServers = parsed.dnsServers,
                             configText = configText,
+                            countryCode = resolvedCountry,
                             createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                         )
                     )
@@ -58,7 +64,11 @@ class ProfileRepository(private val context: Context) {
         _profiles.value = list
     }
 
-    suspend fun importProfile(name: String, rawConfig: String): Result<VpnProfile> =
+    suspend fun importProfile(
+        name: String,
+        rawConfig: String,
+        countryCode: String? = null
+    ): Result<VpnProfile> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val sanitizedName = name
@@ -68,6 +78,8 @@ class ProfileRepository(private val context: Context) {
                 val config = Config.parse(BufferedReader(StringReader(rawConfig.trim())))
                 val normalized = config.toWgQuickString()
                 val summary = parseSummary(config)
+                val resolvedCountry = countryCode?.takeIf { it.isNotBlank() }
+                    ?: VpnCountries.detectCountryCode(sanitizedName, summary.endpoint)
                 val profile = VpnProfile(
                     id = UUID.randomUUID().toString(),
                     name = sanitizedName,
@@ -77,6 +89,7 @@ class ProfileRepository(private val context: Context) {
                     allowedIps = summary.allowedIps,
                     dnsServers = summary.dnsServers,
                     configText = normalized,
+                    countryCode = resolvedCountry,
                     createdAt = System.currentTimeMillis()
                 )
                 val updated = _profiles.value + profile
@@ -85,6 +98,18 @@ class ProfileRepository(private val context: Context) {
                 profile
             }
         }
+
+    suspend fun assignCountry(id: String, countryCode: String?) = withContext(Dispatchers.IO) {
+        val updated = _profiles.value.map { existing ->
+            if (existing.id == id) {
+                existing.copy(countryCode = countryCode?.uppercase()?.takeIf { it != VpnCountries.AUTO_CODE })
+            } else {
+                existing
+            }
+        }
+        persist(updated)
+        _profiles.value = updated
+    }
 
     suspend fun updateProfile(id: String, name: String, rawConfig: String): Result<VpnProfile> =
         withContext(Dispatchers.IO) {
@@ -164,6 +189,9 @@ class ProfileRepository(private val context: Context) {
                     put("id", p.id)
                     put("name", p.name)
                     put("configText", p.configText)
+                    if (!p.countryCode.isNullOrBlank()) {
+                        put("countryCode", p.countryCode)
+                    }
                     put("createdAt", p.createdAt)
                 }
             )

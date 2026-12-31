@@ -11,6 +11,7 @@ Grab the latest installable APK from **[GitHub Releases](https://github.com/star
 - **Dual VPN Engine**
   - **Encrypted DNS (DoH) Mode**: Works immediately with no external VPN server. Routes only virtual DNS traffic (`10.111.222.2/32`) through Android's `VpnService` and forwards RFC 8484 DNS-over-HTTPS queries over TLS 1.3 via OkHttp with protected sockets and bootstrap IP anti-deadlock resolution. Includes an LRU TTL cache and live DNS query/blocked counters.
   - **WireGuard Mode**: Powered by the official `com.wireguard.android:tunnel:1.0.20260102` library (`libwg-go.so` bundled for `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`). Supports full encrypted tunneling with standard `wg-quick` `.conf` profiles.
+- **Country Selector Tool**: 28 curated countries across 5 regions with flags, search, region filters, real TCP latency probing, automatic country detection from WireGuard profile names/endpoints, per-profile country tagging, and one-tap `.conf` import for unconfigured countries.
 - **DNS Providers**: Cloudflare (`1.1.1.1`), AdGuard DNS (ad/tracker blocking), Quad9 (malware blocking), and Google Public DNS.
 - **Profile Management**:
   - Import & export `.conf` files via Storage Access Framework (SAF) or open `.conf` files directly from other apps.

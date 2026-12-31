@@ -36,7 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.aegisvpn.app.model.VpnCountries
 import com.aegisvpn.app.model.VpnProfile
+import com.aegisvpn.app.ui.components.CountryPickerSheet
 import com.aegisvpn.app.ui.components.UpdateDialog
 import com.aegisvpn.app.ui.screens.HomeScreen
 import com.aegisvpn.app.ui.screens.ProfilesScreen
@@ -74,8 +76,11 @@ fun AegisMainScreen(
     val profiles by viewModel.profiles.collectAsState()
     val apps by viewModel.apps.collectAsState()
     val appsLoading by viewModel.appsLoading.collectAsState()
+    val latenciesMs by viewModel.latenciesMs.collectAsState()
+    val isPinging by viewModel.isPinging.collectAsState()
 
     var currentTab by rememberSaveable { mutableStateOf(AegisTab.HOME) }
+    var showCountryPicker by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
@@ -92,6 +97,13 @@ fun AegisMainScreen(
 
     val activeProfile = profiles.firstOrNull { it.id == settings.activeProfileId }
         ?: profiles.firstOrNull()
+    val selectedCountry = VpnCountries.fromCode(settings.selectedCountryCode)
+    val matchingProfiles = if (selectedCountry.code == VpnCountries.AUTO_CODE) {
+        profiles
+    } else {
+        profiles.filter { it.countryCode.equals(selectedCountry.code, ignoreCase = true) }
+    }
+    val bestPing = matchingProfiles.mapNotNull { latenciesMs[it.id] }.minOrNull()
 
     Scaffold(
         modifier = Modifier
@@ -156,8 +168,12 @@ fun AegisMainScreen(
                         runtime = runtime,
                         settings = settings,
                         activeProfile = activeProfile,
+                        selectedCountry = selectedCountry,
+                        countryServerCount = matchingProfiles.size,
+                        countryPingMs = bestPing,
                         onToggleConnection = onToggleConnection,
                         onSelectMode = viewModel::selectMode,
+                        onOpenCountryPicker = { showCountryPicker = true },
                         onOpenProfiles = { currentTab = AegisTab.PROFILES },
                         onOpenSplitTunnel = { currentTab = AegisTab.APPS },
                         onOpenSettings = { currentTab = AegisTab.SETTINGS },
@@ -167,7 +183,11 @@ fun AegisMainScreen(
                         profiles = profiles,
                         activeProfileId = activeProfile?.id,
                         onSelectProfile = viewModel::selectProfile,
-                        onRequestImportFile = onRequestImportFile,
+                        onAssignCountry = viewModel::assignProfileCountry,
+                        onRequestImportFile = {
+                            viewModel.setPendingImportCountry(null)
+                            onRequestImportFile()
+                        },
                         onRequestExportFile = onRequestExportFile,
                         onSaveManualProfile = viewModel::saveManualProfile,
                         onGenerateKeyPair = viewModel::generateKeyPair,
@@ -195,6 +215,28 @@ fun AegisMainScreen(
                 }
             }
         }
+    }
+
+    if (showCountryPicker) {
+        CountryPickerSheet(
+            selectedCountryCode = settings.selectedCountryCode,
+            profiles = profiles,
+            latenciesMs = latenciesMs,
+            isPinging = isPinging,
+            onSelectCountry = { country ->
+                val hasServer = viewModel.selectCountry(country)
+                if (hasServer) {
+                    showCountryPicker = false
+                }
+            },
+            onMeasureLatencies = viewModel::measureLatencies,
+            onRequestImportForCountry = { code ->
+                viewModel.setPendingImportCountry(code)
+                showCountryPicker = false
+                onRequestImportFile()
+            },
+            onDismiss = { showCountryPicker = false }
+        )
     }
 
     UpdateDialog(

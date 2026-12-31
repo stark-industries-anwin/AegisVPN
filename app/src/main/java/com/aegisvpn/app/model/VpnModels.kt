@@ -85,6 +85,7 @@ data class VpnProfile(
     val allowedIps: String,
     val dnsServers: String,
     val configText: String,
+    val countryCode: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -131,7 +132,8 @@ data class UserSettings(
     val autoConnectOnBoot: Boolean = false,
     val overrideWireGuardDns: Boolean = false,
     val autoCheckUpdates: Boolean = true,
-    val lastUpdateCheckMs: Long = 0L
+    val lastUpdateCheckMs: Long = 0L,
+    val selectedCountryCode: String = VpnCountries.AUTO_CODE
 )
 
 object Formatters {

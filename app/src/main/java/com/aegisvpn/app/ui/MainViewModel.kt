@@ -9,6 +9,8 @@ import com.aegisvpn.app.model.AppInfo
 import com.aegisvpn.app.model.DnsProvider
 import com.aegisvpn.app.model.SplitTunnelMode
 import com.aegisvpn.app.model.UserSettings
+import com.aegisvpn.app.model.VpnCountries
+import com.aegisvpn.app.model.VpnCountry
 import com.aegisvpn.app.model.VpnMode
 import com.aegisvpn.app.model.VpnProfile
 import com.aegisvpn.app.model.VpnRuntimeState
@@ -16,6 +18,9 @@ import com.aegisvpn.app.model.VpnStatus
 import com.aegisvpn.app.update.AppUpdater
 import com.aegisvpn.app.update.ReleaseInfo
 import com.aegisvpn.app.update.UpdateState
+import com.aegisvpn.app.vpn.LatencyProber
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -48,6 +53,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _appsLoading = MutableStateFlow(false)
     val appsLoading: StateFlow<Boolean> = _appsLoading.asStateFlow()
+
+    private val _latenciesMs = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val latenciesMs: StateFlow<Map<String, Long>> = _latenciesMs.asStateFlow()
+
+    private val _isPinging = MutableStateFlow(false)
+    val isPinging: StateFlow<Boolean> = _isPinging.asStateFlow()
+
+    private var pendingImportCountryCode: String? = null
 
     private val _toastMessage = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val toastMessage = _toastMessage.asSharedFlow()
@@ -107,16 +120,99 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             prefs.setActiveProfileId(profile.id)
             prefs.setMode(VpnMode.WIREGUARD)
+            if (!profile.countryCode.isNullOrBlank()) {
+                prefs.setSelectedCountryCode(profile.countryCode)
+            }
             _toastMessage.tryEmit("Selected \"${profile.name}\"")
         }
     }
 
-    fun importConfig(name: String, rawConfig: String) {
+    fun selectCountry(country: VpnCountry): Boolean {
+        var matchedServer = false
         viewModelScope.launch {
-            profilesRepo.importProfile(name, rawConfig)
+            prefs.setSelectedCountryCode(country.code)
+            val allProfiles = profilesRepo.profiles.value
+            if (country.code == VpnCountries.AUTO_CODE) {
+                if (allProfiles.isNotEmpty()) {
+                    val fastest = allProfiles.minByOrNull { _latenciesMs.value[it.id] ?: Long.MAX_VALUE }
+                        ?: allProfiles.first()
+                    prefs.setActiveProfileId(fastest.id)
+                    _toastMessage.tryEmit("Auto-selected ${fastest.name}")
+                } else {
+                    _toastMessage.tryEmit("Fastest / Auto selected")
+                }
+                return@launch
+            }
+
+            val candidates = allProfiles.filter {
+                it.countryCode.equals(country.code, ignoreCase = true)
+            }
+            if (candidates.isNotEmpty()) {
+                val best = candidates.minByOrNull { _latenciesMs.value[it.id] ?: Long.MAX_VALUE }
+                    ?: candidates.first()
+                prefs.setActiveProfileId(best.id)
+                prefs.setMode(VpnMode.WIREGUARD)
+                _toastMessage.tryEmit("Selected ${country.flag} ${country.name} • ${best.name}")
+            } else {
+                _toastMessage.tryEmit("Import a .conf file to route traffic through ${country.name}")
+            }
+        }
+        val currentProfiles = profilesRepo.profiles.value
+        matchedServer = country.code == VpnCountries.AUTO_CODE ||
+            currentProfiles.any { it.countryCode.equals(country.code, ignoreCase = true) }
+        return matchedServer
+    }
+
+    fun setPendingImportCountry(countryCode: String?) {
+        pendingImportCountryCode = countryCode
+    }
+
+    fun assignProfileCountry(profile: VpnProfile, countryCode: String?) {
+        viewModelScope.launch {
+            profilesRepo.assignCountry(profile.id, countryCode)
+            val label = VpnCountries.findOrNull(countryCode)?.let { "${it.flag} ${it.name}" } ?: "Unassigned"
+            _toastMessage.tryEmit("${profile.name} → $label")
+        }
+    }
+
+    fun measureLatencies() {
+        val currentProfiles = profilesRepo.profiles.value
+        if (currentProfiles.isEmpty() || _isPinging.value) return
+        viewModelScope.launch {
+            _isPinging.value = true
+            val results = currentProfiles.map { profile ->
+                async {
+                    profile.id to LatencyProber.measureEndpointMs(profile.endpoint)
+                }
+            }.awaitAll()
+            val updated = _latenciesMs.value.toMutableMap()
+            var reachable = 0
+            for ((id, rtt) in results) {
+                if (rtt != null) {
+                    updated[id] = rtt
+                    reachable++
+                }
+            }
+            _latenciesMs.value = updated
+            _isPinging.value = false
+            _toastMessage.tryEmit(
+                if (reachable > 0) "Updated ping for $reachable server(s)"
+                else "No TCP response from endpoints (WireGuard uses UDP)"
+            )
+        }
+    }
+
+    fun importConfig(name: String, rawConfig: String) {
+        val forcedCountry = pendingImportCountryCode
+        pendingImportCountryCode = null
+        viewModelScope.launch {
+            profilesRepo.importProfile(name, rawConfig, countryCode = forcedCountry)
                 .onSuccess { profile ->
                     prefs.setActiveProfileId(profile.id)
                     prefs.setMode(VpnMode.WIREGUARD)
+                    if (!profile.countryCode.isNullOrBlank()) {
+                        prefs.setSelectedCountryCode(profile.countryCode)
+                    }
                     _toastMessage.tryEmit("Imported \"${profile.name}\"")
                 }
                 .onFailure { err ->

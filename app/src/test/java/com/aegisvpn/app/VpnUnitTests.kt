@@ -4,13 +4,16 @@ import com.aegisvpn.app.model.DnsProvider
 import com.aegisvpn.app.model.Formatters
 import com.aegisvpn.app.model.SplitTunnelMode
 import com.aegisvpn.app.model.UserSettings
+import com.aegisvpn.app.model.VpnCountries
 import com.aegisvpn.app.model.VpnProfile
+import com.aegisvpn.app.model.VpnRegion
 import com.aegisvpn.app.update.AppUpdater
 import com.aegisvpn.app.vpn.WireGuardConfigBuilder
 import com.wireguard.crypto.KeyPair
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -118,5 +121,30 @@ class VpnUnitTests {
         assertEquals("AegisVPN-v1.2.0.apk", info?.apkFileName)
         assertEquals(32500000L, info?.apkSizeBytes)
         assertEquals("abcdef0123456789", info?.expectedSha256)
+    }
+
+    @Test
+    fun vpnCountries_detectsFromProfileNameAndEndpoint() {
+        assertEquals("IN", VpnCountries.detectCountryCode("mumbai-home-01", "198.51.100.1:51820"))
+        assertEquals("IN", VpnCountries.detectCountryCode("IN-01", "198.51.100.1:51820"))
+        assertEquals("DE", VpnCountries.detectCountryCode("de-fra-02", "fra.example.net:51820"))
+        assertEquals("GB", VpnCountries.detectCountryCode("uk-fast", "198.51.100.2:51820"))
+        assertEquals("SG", VpnCountries.detectCountryCode("sg_node", "198.51.100.3:51820"))
+        assertEquals("MY", VpnCountries.detectCountryCode("MY-kul-01", "198.51.100.4:51820"))
+        assertNull(VpnCountries.detectCountryCode("my-private-box", "203.0.113.5:51820"))
+        assertNull(VpnCountries.detectCountryCode("fast-no-log-box", "203.0.113.6:51820"))
+    }
+
+    @Test
+    fun vpnCountries_filtersByRegionQueryAndServers() {
+        val counts = mapOf("IN" to 2, "DE" to 1)
+        val asiaWithServers = VpnCountries.filter("", VpnRegion.ASIA, true, counts)
+        assertEquals(listOf("IN"), asiaWithServers.map { it.code })
+
+        val searchLondon = VpnCountries.filter("london", VpnRegion.ALL, false, emptyMap())
+        assertEquals(listOf("GB"), searchLondon.map { it.code })
+
+        val allWithServers = VpnCountries.filter("", VpnRegion.ALL, true, counts)
+        assertEquals(setOf("IN", "DE"), allWithServers.map { it.code }.toSet())
     }
 }

@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aegisvpn.app.model.VpnCountries
 import com.aegisvpn.app.model.VpnProfile
 import com.aegisvpn.app.ui.components.ObsidianCard
 import com.aegisvpn.app.ui.theme.CyanAccent
@@ -63,12 +64,14 @@ import com.aegisvpn.app.ui.theme.RoseError
 import com.aegisvpn.app.ui.theme.TextMuted
 import com.aegisvpn.app.ui.theme.TextPrimary
 import com.aegisvpn.app.ui.theme.TextSecondary
+import androidx.compose.foundation.clickable
 
 @Composable
 fun ProfilesScreen(
     profiles: List<VpnProfile>,
     activeProfileId: String?,
     onSelectProfile: (VpnProfile) -> Unit,
+    onAssignCountry: (VpnProfile, String?) -> Unit,
     onRequestImportFile: () -> Unit,
     onRequestExportFile: (VpnProfile) -> Unit,
     onSaveManualProfile: (
@@ -87,6 +90,7 @@ fun ProfilesScreen(
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var deleteCandidate by remember { mutableStateOf<VpnProfile?>(null) }
+    var countryTargetProfile by remember { mutableStateOf<VpnProfile?>(null) }
 
     Column(
         modifier = Modifier
@@ -241,8 +245,31 @@ fun ProfilesScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            val assignedCountry = VpnCountries.findOrNull(profile.countryCode)
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = ObsidianBg,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (assignedCountry != null) CyanAccent.copy(alpha = 0.4f) else ObsidianBorder
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { countryTargetProfile = profile }
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+                                    Text("Country", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                                    Text(
+                                        text = assignedCountry?.let { "${it.flag} ${it.code}" } ?: "🌍 Assign",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (assignedCountry != null) TextPrimary else CyanAccent,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                             ProfileTag(label = "Address", value = profile.address, modifier = Modifier.weight(1f))
                             ProfileTag(label = "DNS", value = profile.dnsServers, modifier = Modifier.weight(1f))
                         }
@@ -250,6 +277,67 @@ fun ProfilesScreen(
                 }
             }
         }
+    }
+
+    countryTargetProfile?.let { target ->
+        AlertDialog(
+            onDismissRequest = { countryTargetProfile = null },
+            containerColor = ObsidianCardElevated,
+            title = { Text("Assign Country", color = TextPrimary) },
+            text = {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(340.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(VpnCountries.ALL, key = { it.code }) { country ->
+                        val selected = target.countryCode.equals(country.code, ignoreCase = true)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) ObsidianCard else ObsidianBg,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) EmeraldPrimary.copy(alpha = 0.6f) else ObsidianBorder
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onAssignCountry(target, country.code)
+                                    countryTargetProfile = null
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(country.flag, fontSize = 18.sp)
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = "${country.name} (${country.code})",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (selected) {
+                                    Icon(
+                                        Icons.Rounded.CheckCircle,
+                                        contentDescription = null,
+                                        tint = EmeraldPrimary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { countryTargetProfile = null }) {
+                    Text("Close", color = TextSecondary)
+                }
+            }
+        )
     }
 
     if (showCreateDialog) {

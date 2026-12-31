@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.aegisvpn.app.model.DnsProvider
 import com.aegisvpn.app.model.SplitTunnelMode
 import com.aegisvpn.app.model.UserSettings
+import com.aegisvpn.app.model.VpnCountries
 import com.aegisvpn.app.model.VpnMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -33,6 +34,7 @@ class VpnPreferences(private val context: Context) {
         val OVERRIDE_WG_DNS = booleanPreferencesKey("override_wg_dns")
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
+        val SELECTED_COUNTRY_CODE = stringPreferencesKey("selected_country_code")
     }
 
     val settingsFlow: Flow<UserSettings> = context.aegisDataStore.data.map { prefs ->
@@ -49,7 +51,8 @@ class VpnPreferences(private val context: Context) {
             autoConnectOnBoot = prefs[Keys.AUTO_CONNECT_BOOT] ?: false,
             overrideWireGuardDns = prefs[Keys.OVERRIDE_WG_DNS] ?: false,
             autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
-            lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L
+            lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
+            selectedCountryCode = prefs[Keys.SELECTED_COUNTRY_CODE] ?: VpnCountries.AUTO_CODE
         )
     }
 
@@ -105,5 +108,9 @@ class VpnPreferences(private val context: Context) {
 
     suspend fun setLastUpdateCheckMs(timestampMs: Long) {
         context.aegisDataStore.edit { it[Keys.LAST_UPDATE_CHECK_MS] = timestampMs }
+    }
+
+    suspend fun setSelectedCountryCode(code: String) {
+        context.aegisDataStore.edit { it[Keys.SELECTED_COUNTRY_CODE] = code }
     }
 }
