@@ -488,6 +488,8 @@ class OpenVpn3Service : VpnService() {
                 tunPersist = true
                 compressionMode = "asym"
                 enableLegacyAlgorithms = true
+                enableNonPreferredDCAlgorithms = true
+                dco = false
                 tlsCertProfileOverride = "legacy"
                 tlsVersionMinOverride = "tls_1_0"
                 tlsCipherList = "DEFAULT:@SECLEVEL=0"
