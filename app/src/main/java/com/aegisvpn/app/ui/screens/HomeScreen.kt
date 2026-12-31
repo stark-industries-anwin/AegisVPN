@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aegisvpn.app.model.Formatters
+import com.aegisvpn.app.model.PublicVpnServer
 import com.aegisvpn.app.model.SplitTunnelMode
 import com.aegisvpn.app.model.UserSettings
 import com.aegisvpn.app.model.VpnCountry
@@ -80,6 +81,8 @@ fun HomeScreen(
     runtime: VpnRuntimeState,
     settings: UserSettings,
     activeProfile: VpnProfile?,
+    activePublicServer: PublicVpnServer?,
+    liveServerCount: Int,
     selectedCountry: VpnCountry,
     countryServerCount: Int,
     countryPingMs: Long?,
@@ -199,20 +202,21 @@ fun HomeScreen(
                                 horizontalArrangement = Arrangement.Center
                             ) {
                                 Icon(
-                                    imageVector = if (mode == VpnMode.ENCRYPTED_DNS) {
-                                        Icons.Rounded.Dns
-                                    } else {
-                                        Icons.Rounded.Lock
+                                    imageVector = when (mode) {
+                                        VpnMode.FREE_SERVERS -> Icons.Rounded.Public
+                                        VpnMode.ENCRYPTED_DNS -> Icons.Rounded.Dns
+                                        VpnMode.WIREGUARD -> Icons.Rounded.Lock
                                     },
                                     contentDescription = null,
                                     tint = if (selected) EmeraldPrimary else TextMuted,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = mode.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) TextPrimary else TextSecondary
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                    color = if (selected) TextPrimary else TextSecondary,
+                                    maxLines = 1
                                 )
                             }
                         }
@@ -277,6 +281,31 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(22.dp))
 
             // Prominent Country Selector Card
+            val displayFlag = if (settings.selectedMode == VpnMode.FREE_SERVERS && activePublicServer != null) {
+                activePublicServer.flag
+            } else {
+                selectedCountry.flag
+            }
+            val displayCountryName = if (settings.selectedMode == VpnMode.FREE_SERVERS && activePublicServer != null) {
+                activePublicServer.countryName
+            } else {
+                selectedCountry.name
+            }
+            val displayCountrySub = when {
+                settings.selectedMode == VpnMode.FREE_SERVERS && activePublicServer != null -> {
+                    val pingPart = activePublicServer.pingMs?.let { "${it} ms • " }.orEmpty()
+                    "${pingPart}${activePublicServer.speedMbps.toInt()} Mbps • $liveServerCount live"
+                }
+                countryServerCount > 0 && countryPingMs != null ->
+                    "${selectedCountry.city} • ${countryPingMs} ms"
+                countryServerCount > 0 ->
+                    "${selectedCountry.city} • $countryServerCount server(s)"
+                liveServerCount > 0 ->
+                    "$liveServerCount free live servers ready"
+                else ->
+                    "${selectedCountry.city} • Tap to load servers"
+            }
+
             ObsidianCard(
                 modifier = Modifier.fillMaxWidth(),
                 borderColor = if (isConnected) EmeraldPrimary.copy(alpha = 0.45f) else CyanAccent.copy(alpha = 0.35f),
@@ -293,7 +322,7 @@ fun HomeScreen(
                             .background(ObsidianCardElevated),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(text = selectedCountry.flag, fontSize = 24.sp)
+                        Text(text = displayFlag, fontSize = 24.sp)
                     }
                     Spacer(modifier = Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -303,22 +332,15 @@ fun HomeScreen(
                             color = TextMuted
                         )
                         Text(
-                            text = selectedCountry.name,
+                            text = displayCountryName,
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = when {
-                                countryServerCount > 0 && countryPingMs != null ->
-                                    "${selectedCountry.city} • ${countryPingMs} ms"
-                                countryServerCount > 0 ->
-                                    "${selectedCountry.city} • $countryServerCount server(s)"
-                                else ->
-                                    "${selectedCountry.city} • Tap to configure"
-                            },
+                            text = displayCountrySub,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (countryServerCount > 0) EmeraldPrimary else TextSecondary,
+                            color = if (countryServerCount > 0 || activePublicServer != null) EmeraldPrimary else TextSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -339,20 +361,20 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             // Active Endpoint / Provider Selector Card
-            val targetTitle = if (settings.selectedMode == VpnMode.ENCRYPTED_DNS) {
-                "${settings.selectedDns.displayName} (DoH)"
-            } else {
-                activeProfile?.name ?: "No WireGuard profile"
+            val targetTitle = when (settings.selectedMode) {
+                VpnMode.FREE_SERVERS -> activePublicServer?.hostName ?: "Fastest Free Server"
+                VpnMode.ENCRYPTED_DNS -> "${settings.selectedDns.displayName} (DoH)"
+                VpnMode.WIREGUARD -> activeProfile?.name ?: "No WireGuard profile"
             }
-            val targetSubtitle = if (settings.selectedMode == VpnMode.ENCRYPTED_DNS) {
-                settings.selectedDns.tagline
-            } else {
-                activeProfile?.endpoint ?: "Tap to import a .conf file or create keys"
+            val targetSubtitle = when (settings.selectedMode) {
+                VpnMode.FREE_SERVERS -> activePublicServer?.let { "${it.ip} • OpenVPN 3" } ?: "Tap to choose a live free relay"
+                VpnMode.ENCRYPTED_DNS -> settings.selectedDns.tagline
+                VpnMode.WIREGUARD -> activeProfile?.endpoint ?: "Tap to import a .conf file or create keys"
             }
-            val targetAction = if (settings.selectedMode == VpnMode.ENCRYPTED_DNS) {
-                onOpenSettings
-            } else {
-                onOpenProfiles
+            val targetAction = when (settings.selectedMode) {
+                VpnMode.FREE_SERVERS -> onOpenCountryPicker
+                VpnMode.ENCRYPTED_DNS -> onOpenSettings
+                VpnMode.WIREGUARD -> onOpenProfiles
             }
 
             ObsidianCard(
@@ -374,10 +396,10 @@ fun HomeScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = if (settings.selectedMode == VpnMode.ENCRYPTED_DNS) {
-                                Icons.Rounded.Public
-                            } else {
-                                Icons.Rounded.Lock
+                            imageVector = when (settings.selectedMode) {
+                                VpnMode.FREE_SERVERS -> Icons.Rounded.Public
+                                VpnMode.ENCRYPTED_DNS -> Icons.Rounded.Dns
+                                VpnMode.WIREGUARD -> Icons.Rounded.Lock
                             },
                             contentDescription = null,
                             tint = if (isConnected) EmeraldPrimary else CyanAccent,
@@ -387,10 +409,10 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (settings.selectedMode == VpnMode.ENCRYPTED_DNS) {
-                                "DNS RESOLVER"
-                            } else {
-                                "WIREGUARD SERVER"
+                            text = when (settings.selectedMode) {
+                                VpnMode.FREE_SERVERS -> "FREE OPENVPN RELAY"
+                                VpnMode.ENCRYPTED_DNS -> "DNS RESOLVER"
+                                VpnMode.WIREGUARD -> "WIREGUARD SERVER"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = TextMuted
@@ -404,7 +426,7 @@ fun HomeScreen(
                         Text(
                             text = targetSubtitle,
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontFamily = if (settings.selectedMode == VpnMode.WIREGUARD && activeProfile != null) {
+                                fontFamily = if (settings.selectedMode != VpnMode.ENCRYPTED_DNS) {
                                     FontFamily.Monospace
                                 } else {
                                     FontFamily.Default

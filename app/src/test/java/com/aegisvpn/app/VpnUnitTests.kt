@@ -1,5 +1,6 @@
 package com.aegisvpn.app
 
+import com.aegisvpn.app.data.VpnGateRepository
 import com.aegisvpn.app.model.DnsProvider
 import com.aegisvpn.app.model.Formatters
 import com.aegisvpn.app.model.SplitTunnelMode
@@ -16,6 +17,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Base64
 
 class VpnUnitTests {
 
@@ -146,5 +148,31 @@ class VpnUnitTests {
 
         val allWithServers = VpnCountries.filter("", VpnRegion.ALL, true, counts)
         assertEquals(setOf("IN", "DE"), allWithServers.map { it.code }.toSet())
+    }
+
+    @Test
+    fun vpnGateRepository_parsesCsvAndFlags() {
+        assertEquals("🇯🇵", VpnGateRepository.countryCodeToFlag("JP"))
+        assertEquals("🇮🇳", VpnGateRepository.countryCodeToFlag("in"))
+        assertEquals("🌍", VpnGateRepository.countryCodeToFlag("INVALID"))
+
+        val fakeOvpn = "dev tun\nproto tcp\nremote 203.0.113.10 443\nresolv-retry infinite\n<ca>\nCERT\n</ca>"
+        val b64 = Base64.getEncoder().encodeToString(fakeOvpn.toByteArray(Charsets.UTF_8))
+        val csv = """
+            *vpn_servers
+            #HostName,IP,Score,Ping,Speed,CountryLong,CountryShort,NumVpnSessions,Uptime,TotalUsers,TotalTraffic,LogType,Operator,Message,OpenVPN_ConfigData_Base64
+            public-vpn-1,203.0.113.10,2500000,12,450000000,Japan,JP,80,100000,5000,99999,2weeks,University,,$b64
+            *
+        """.trimIndent()
+
+        val parsed = VpnGateRepository.parseCsv(csv) { encoded ->
+            String(Base64.getDecoder().decode(encoded), Charsets.UTF_8)
+        }
+        assertEquals(1, parsed.size)
+        assertEquals("JP", parsed[0].countryCode)
+        assertEquals(12, parsed[0].pingMs)
+        assertEquals(450f, parsed[0].speedMbps, 0.1f)
+        assertTrue(parsed[0].ovpnConfig.contains("resolv-retry 15"))
+        assertFalse(parsed[0].ovpnConfig.contains("resolv-retry infinite"))
     }
 }

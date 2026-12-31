@@ -35,13 +35,14 @@ class VpnPreferences(private val context: Context) {
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         val SELECTED_COUNTRY_CODE = stringPreferencesKey("selected_country_code")
+        val SELECTED_PUBLIC_SERVER_ID = stringPreferencesKey("selected_public_server_id")
     }
 
     val settingsFlow: Flow<UserSettings> = context.aegisDataStore.data.map { prefs ->
         UserSettings(
             selectedMode = prefs[Keys.SELECTED_MODE]?.let {
                 runCatching { VpnMode.valueOf(it) }.getOrNull()
-            } ?: VpnMode.ENCRYPTED_DNS,
+            } ?: VpnMode.FREE_SERVERS,
             selectedDns = DnsProvider.fromId(prefs[Keys.SELECTED_DNS]),
             activeProfileId = prefs[Keys.ACTIVE_PROFILE_ID],
             splitTunnelMode = prefs[Keys.SPLIT_MODE]?.let {
@@ -52,7 +53,8 @@ class VpnPreferences(private val context: Context) {
             overrideWireGuardDns = prefs[Keys.OVERRIDE_WG_DNS] ?: false,
             autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
             lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
-            selectedCountryCode = prefs[Keys.SELECTED_COUNTRY_CODE] ?: VpnCountries.AUTO_CODE
+            selectedCountryCode = prefs[Keys.SELECTED_COUNTRY_CODE] ?: VpnCountries.AUTO_CODE,
+            selectedPublicServerId = prefs[Keys.SELECTED_PUBLIC_SERVER_ID]
         )
     }
 
@@ -112,5 +114,15 @@ class VpnPreferences(private val context: Context) {
 
     suspend fun setSelectedCountryCode(code: String) {
         context.aegisDataStore.edit { it[Keys.SELECTED_COUNTRY_CODE] = code }
+    }
+
+    suspend fun setSelectedPublicServerId(serverId: String?) {
+        context.aegisDataStore.edit {
+            if (serverId == null) {
+                it.remove(Keys.SELECTED_PUBLIC_SERVER_ID)
+            } else {
+                it[Keys.SELECTED_PUBLIC_SERVER_ID] = serverId
+            }
+        }
     }
 }

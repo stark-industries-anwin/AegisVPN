@@ -8,10 +8,11 @@ Grab the latest installable APK from **[GitHub Releases](https://github.com/star
 
 ## Features
 
-- **Dual VPN Engine**
-  - **Encrypted DNS (DoH) Mode**: Works immediately with no external VPN server. Routes only virtual DNS traffic (`10.111.222.2/32`) through Android's `VpnService` and forwards RFC 8484 DNS-over-HTTPS queries over TLS 1.3 via OkHttp with protected sockets and bootstrap IP anti-deadlock resolution. Includes an LRU TTL cache and live DNS query/blocked counters.
-  - **WireGuard Mode**: Powered by the official `com.wireguard.android:tunnel:1.0.20260102` library (`libwg-go.so` bundled for `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`). Supports full encrypted tunneling with standard `wg-quick` `.conf` profiles.
-- **Country Selector Tool**: 28 curated countries across 5 regions with flags, search, region filters, real TCP latency probing, automatic country detection from WireGuard profile names/endpoints, per-profile country tagging, and one-tap `.conf` import for unconfigured countries.
+- **Triple VPN Engine**
+  - **Global Free VPN Mode (Default)**: Zero-config live public OpenVPN relays fetched from the University of Tsukuba VPNGate directory (`https://www.vpngate.net/api/iphone/`) and connected directly via an embedded **OpenVPN 3 C++ engine** (`io.github.tim06:openvpn:1.1.3`). No signup and no `.conf` files needed.
+  - **Encrypted DNS (DNS Shield) Mode**: Zero-server RFC 8484 DNS-over-HTTPS tunnel (`10.111.222.2/32`) via OkHttp with protected sockets, bootstrap IP anti-deadlock resolution, LRU cache, and live DNS query/blocked counters.
+  - **WireGuard Mode**: Powered by the official `com.wireguard.android:tunnel:1.0.20260102` library (`libwg-go.so` bundled for `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`) for custom `wg-quick` `.conf` profiles.
+- **Live Country Selector Tool**: Shows online free VPNGate countries first with `LIVE` badges, server counts, real ping (ms), throughput (Mbps), and active user counts, plus tabs for your custom WireGuard profiles and additional countries.
 - **DNS Providers**: Cloudflare (`1.1.1.1`), AdGuard DNS (ad/tracker blocking), Quad9 (malware blocking), and Google Public DNS.
 - **Profile Management**:
   - Import & export `.conf` files via Storage Access Framework (SAF) or open `.conf` files directly from other apps.

@@ -3,8 +3,9 @@ package com.aegisvpn.app.model
 import android.graphics.drawable.Drawable
 
 enum class VpnMode(val label: String, val subtitle: String) {
-    ENCRYPTED_DNS("Encrypted DNS", "Zero-server DoH shield"),
-    WIREGUARD("WireGuard", "Full encrypted tunnel")
+    FREE_SERVERS("Global VPN", "Live free servers"),
+    ENCRYPTED_DNS("DNS Shield", "Zero-server DoH"),
+    WIREGUARD("WireGuard", "Custom .conf")
 }
 
 enum class VpnStatus {
@@ -89,6 +90,22 @@ data class VpnProfile(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+data class PublicVpnServer(
+    val id: String,
+    val hostName: String,
+    val ip: String,
+    val countryCode: String,
+    val countryName: String,
+    val flag: String,
+    val score: Long,
+    val pingMs: Int?,
+    val speedMbps: Float,
+    val sessions: Int,
+    val uptimeMs: Long,
+    val operator: String,
+    val ovpnConfig: String
+)
+
 data class AppInfo(
     val packageName: String,
     val label: String,
@@ -116,15 +133,15 @@ data class VpnStats(
 
 data class VpnRuntimeState(
     val status: VpnStatus = VpnStatus.DISCONNECTED,
-    val activeMode: VpnMode = VpnMode.ENCRYPTED_DNS,
-    val activeLabel: String = DnsProvider.CLOUDFLARE.displayName,
-    val activeEndpoint: String = DnsProvider.CLOUDFLARE.hostname,
+    val activeMode: VpnMode = VpnMode.FREE_SERVERS,
+    val activeLabel: String = "Fastest Free Server",
+    val activeEndpoint: String = "VPNGate Directory",
     val errorMessage: String? = null,
     val stats: VpnStats = VpnStats()
 )
 
 data class UserSettings(
-    val selectedMode: VpnMode = VpnMode.ENCRYPTED_DNS,
+    val selectedMode: VpnMode = VpnMode.FREE_SERVERS,
     val selectedDns: DnsProvider = DnsProvider.CLOUDFLARE,
     val activeProfileId: String? = null,
     val splitTunnelMode: SplitTunnelMode = SplitTunnelMode.OFF,
@@ -133,7 +150,8 @@ data class UserSettings(
     val overrideWireGuardDns: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val lastUpdateCheckMs: Long = 0L,
-    val selectedCountryCode: String = VpnCountries.AUTO_CODE
+    val selectedCountryCode: String = VpnCountries.AUTO_CODE,
+    val selectedPublicServerId: String? = null
 )
 
 object Formatters {

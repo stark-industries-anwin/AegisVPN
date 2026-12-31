@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.aegisvpn.app.AegisApp
 import com.aegisvpn.app.model.AppInfo
 import com.aegisvpn.app.model.DnsProvider
+import com.aegisvpn.app.model.PublicVpnServer
 import com.aegisvpn.app.model.SplitTunnelMode
 import com.aegisvpn.app.model.UserSettings
 import com.aegisvpn.app.model.VpnCountries
@@ -35,6 +36,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as AegisApp
     private val prefs = app.preferences
     private val profilesRepo = app.profileRepository
+    private val vpnGateRepo = app.vpnGateRepository
     private val appsRepo = app.installedAppsRepository
     private val controller = app.vpnController
     private val updater = app.appUpdater
@@ -47,6 +49,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = UserSettings()
     )
     val profiles: StateFlow<List<VpnProfile>> = profilesRepo.profiles
+    val publicServers: StateFlow<List<PublicVpnServer>> = vpnGateRepo.servers
+    val publicServersLoading: StateFlow<Boolean> = vpnGateRepo.isLoading
+    val publicServersError: StateFlow<String?> = vpnGateRepo.lastError
 
     private val _apps = MutableStateFlow<List<AppInfo>>(emptyList())
     val apps: StateFlow<List<AppInfo>> = _apps.asStateFlow()
@@ -109,7 +114,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 runtimeState.value.activeMode == VpnMode.ENCRYPTED_DNS
             ) {
                 controller.connect()
-                _toastMessage.tryEmit("Switched Encrypted DNS to ${provider.displayName}")
+                _toastMessage.tryEmit("Switched DNS Shield to ${provider.displayName}")
             } else {
                 _toastMessage.tryEmit("Selected ${provider.displayName} DoH")
             }
@@ -127,40 +132,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun selectCountry(country: VpnCountry): Boolean {
-        var matchedServer = false
+    fun selectLiveCountry(countryCode: String, countryName: String, server: PublicVpnServer) {
         viewModelScope.launch {
-            prefs.setSelectedCountryCode(country.code)
-            val allProfiles = profilesRepo.profiles.value
-            if (country.code == VpnCountries.AUTO_CODE) {
-                if (allProfiles.isNotEmpty()) {
-                    val fastest = allProfiles.minByOrNull { _latenciesMs.value[it.id] ?: Long.MAX_VALUE }
-                        ?: allProfiles.first()
-                    prefs.setActiveProfileId(fastest.id)
-                    _toastMessage.tryEmit("Auto-selected ${fastest.name}")
-                } else {
-                    _toastMessage.tryEmit("Fastest / Auto selected")
-                }
-                return@launch
-            }
-
-            val candidates = allProfiles.filter {
-                it.countryCode.equals(country.code, ignoreCase = true)
-            }
-            if (candidates.isNotEmpty()) {
-                val best = candidates.minByOrNull { _latenciesMs.value[it.id] ?: Long.MAX_VALUE }
-                    ?: candidates.first()
-                prefs.setActiveProfileId(best.id)
-                prefs.setMode(VpnMode.WIREGUARD)
-                _toastMessage.tryEmit("Selected ${country.flag} ${country.name} • ${best.name}")
-            } else {
-                _toastMessage.tryEmit("Import a .conf file to route traffic through ${country.name}")
+            prefs.setSelectedCountryCode(countryCode)
+            prefs.setSelectedPublicServerId(server.id)
+            prefs.setMode(VpnMode.FREE_SERVERS)
+            _toastMessage.tryEmit("Selected ${server.flag} $countryName • ${server.speedMbps.toInt()} Mbps")
+            if (runtimeState.value.status == VpnStatus.CONNECTED) {
+                controller.connect()
             }
         }
-        val currentProfiles = profilesRepo.profiles.value
-        matchedServer = country.code == VpnCountries.AUTO_CODE ||
-            currentProfiles.any { it.countryCode.equals(country.code, ignoreCase = true) }
-        return matchedServer
+    }
+
+    fun selectAutoCountry() {
+        viewModelScope.launch {
+            prefs.setSelectedCountryCode(VpnCountries.AUTO_CODE)
+            val best = vpnGateRepo.getBestForCountry(VpnCountries.AUTO_CODE)
+            prefs.setSelectedPublicServerId(best?.id)
+            prefs.setMode(VpnMode.FREE_SERVERS)
+            _toastMessage.tryEmit(
+                best?.let { "Auto → ${it.flag} ${it.countryName}" } ?: "Fastest server selected"
+            )
+            if (runtimeState.value.status == VpnStatus.CONNECTED) {
+                controller.connect()
+            }
+        }
+    }
+
+    fun refreshPublicServers() {
+        viewModelScope.launch {
+            vpnGateRepo.refresh(force = true)
+                .onSuccess { list ->
+                    val countries = list.map { it.countryCode }.distinct().size
+                    _toastMessage.tryEmit("Loaded ${list.size} live servers across $countries countries")
+                }
+                .onFailure { err ->
+                    _toastMessage.tryEmit("Refresh failed: ${err.message}")
+                }
+        }
     }
 
     fun setPendingImportCountry(countryCode: String?) {

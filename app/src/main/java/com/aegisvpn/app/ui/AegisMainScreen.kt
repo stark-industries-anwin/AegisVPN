@@ -74,10 +74,12 @@ fun AegisMainScreen(
     val updateState by viewModel.updateState.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val profiles by viewModel.profiles.collectAsState()
+    val publicServers by viewModel.publicServers.collectAsState()
+    val publicServersLoading by viewModel.publicServersLoading.collectAsState()
+    val publicServersError by viewModel.publicServersError.collectAsState()
     val apps by viewModel.apps.collectAsState()
     val appsLoading by viewModel.appsLoading.collectAsState()
     val latenciesMs by viewModel.latenciesMs.collectAsState()
-    val isPinging by viewModel.isPinging.collectAsState()
 
     var currentTab by rememberSaveable { mutableStateOf(AegisTab.HOME) }
     var showCountryPicker by rememberSaveable { mutableStateOf(false) }
@@ -98,6 +100,12 @@ fun AegisMainScreen(
     val activeProfile = profiles.firstOrNull { it.id == settings.activeProfileId }
         ?: profiles.firstOrNull()
     val selectedCountry = VpnCountries.fromCode(settings.selectedCountryCode)
+    val activePublicServer = publicServers.firstOrNull { it.id == settings.selectedPublicServerId }
+        ?: if (settings.selectedCountryCode.equals(VpnCountries.AUTO_CODE, ignoreCase = true)) {
+            publicServers.firstOrNull()
+        } else {
+            publicServers.firstOrNull { it.countryCode.equals(settings.selectedCountryCode, ignoreCase = true) }
+        }
     val matchingProfiles = if (selectedCountry.code == VpnCountries.AUTO_CODE) {
         profiles
     } else {
@@ -168,6 +176,8 @@ fun AegisMainScreen(
                         runtime = runtime,
                         settings = settings,
                         activeProfile = activeProfile,
+                        activePublicServer = activePublicServer,
+                        liveServerCount = publicServers.size,
                         selectedCountry = selectedCountry,
                         countryServerCount = matchingProfiles.size,
                         countryPingMs = bestPing,
@@ -220,18 +230,26 @@ fun AegisMainScreen(
     if (showCountryPicker) {
         CountryPickerSheet(
             selectedCountryCode = settings.selectedCountryCode,
+            publicServers = publicServers,
+            publicLoading = publicServersLoading,
+            publicError = publicServersError,
             profiles = profiles,
             latenciesMs = latenciesMs,
-            isPinging = isPinging,
-            onSelectCountry = { country ->
-                val hasServer = viewModel.selectCountry(country)
-                if (hasServer) {
-                    showCountryPicker = false
-                }
+            onSelectLiveCountry = { code, name, server ->
+                viewModel.selectLiveCountry(code, name, server)
+                showCountryPicker = false
             },
-            onMeasureLatencies = viewModel::measureLatencies,
+            onSelectAuto = {
+                viewModel.selectAutoCountry()
+                showCountryPicker = false
+            },
+            onSelectWireGuardProfile = { profile ->
+                viewModel.selectProfile(profile)
+                showCountryPicker = false
+            },
+            onRefreshPublicServers = viewModel::refreshPublicServers,
             onRequestImportForCountry = { code ->
-                viewModel.setPendingImportCountry(code)
+                viewModel.setPendingImportCountry(code.ifBlank { null })
                 showCountryPicker = false
                 onRequestImportFile()
             },

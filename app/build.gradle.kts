@@ -12,8 +12,8 @@ android {
         applicationId = "com.aegisvpn.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.4.0"
+        versionCode = 6
+        versionName = "1.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -106,7 +106,10 @@ dependencies {
     // Official WireGuard Go userspace tunnel library
     implementation("com.wireguard.android:tunnel:1.0.20260102")
 
-    // HTTP/2 + TLS 1.3 client for DNS-over-HTTPS (DoH)
+    // Embedded OpenVPN 3 C++ client library for live public servers (Apache 2.0)
+    implementation("io.github.tim06:openvpn:1.1.3")
+
+    // HTTP/2 + TLS 1.3 client for DNS-over-HTTPS (DoH) & server directory
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")

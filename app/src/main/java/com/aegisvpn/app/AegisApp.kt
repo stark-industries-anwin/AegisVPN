@@ -3,6 +3,7 @@ package com.aegisvpn.app
 import android.app.Application
 import com.aegisvpn.app.data.InstalledAppsRepository
 import com.aegisvpn.app.data.ProfileRepository
+import com.aegisvpn.app.data.VpnGateRepository
 import com.aegisvpn.app.data.VpnPreferences
 import com.aegisvpn.app.update.AppUpdater
 import com.aegisvpn.app.vpn.VpnController
@@ -19,6 +20,8 @@ class AegisApp : Application() {
         private set
     lateinit var profileRepository: ProfileRepository
         private set
+    lateinit var vpnGateRepository: VpnGateRepository
+        private set
     lateinit var installedAppsRepository: InstalledAppsRepository
         private set
     lateinit var vpnController: VpnController
@@ -30,13 +33,16 @@ class AegisApp : Application() {
         super.onCreate()
         preferences = VpnPreferences(this)
         profileRepository = ProfileRepository(this)
+        vpnGateRepository = VpnGateRepository(this)
         installedAppsRepository = InstalledAppsRepository(this)
-        vpnController = VpnController(this, preferences, profileRepository)
+        vpnController = VpnController(this, preferences, profileRepository, vpnGateRepository)
         appUpdater = AppUpdater(this)
         VpnNotifications.ensureChannel(this)
 
         appScope.launch {
             profileRepository.load()
+            vpnGateRepository.loadCached()
+            vpnGateRepository.refresh(force = false)
         }
     }
 }

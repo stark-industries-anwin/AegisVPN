@@ -19,15 +19,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.FileUpload
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -40,6 +39,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,10 +53,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aegisvpn.app.model.PublicVpnServer
 import com.aegisvpn.app.model.VpnCountries
-import com.aegisvpn.app.model.VpnCountry
 import com.aegisvpn.app.model.VpnProfile
-import com.aegisvpn.app.model.VpnRegion
 import com.aegisvpn.app.ui.theme.AmberConnecting
 import com.aegisvpn.app.ui.theme.CyanAccent
 import com.aegisvpn.app.ui.theme.EmeraldPrimary
@@ -70,43 +69,88 @@ import com.aegisvpn.app.ui.theme.TextMuted
 import com.aegisvpn.app.ui.theme.TextPrimary
 import com.aegisvpn.app.ui.theme.TextSecondary
 
+private data class LiveCountryGroup(
+    val countryCode: String,
+    val countryName: String,
+    val flag: String,
+    val servers: List<PublicVpnServer>,
+    val wireGuardCount: Int
+) {
+    val bestServer: PublicVpnServer get() = servers.maxByOrNull { it.score } ?: servers.first()
+    val bestPingMs: Int? get() = servers.mapNotNull { it.pingMs }.minOrNull()
+    val topSpeedMbps: Float get() = servers.maxOfOrNull { it.speedMbps } ?: 0f
+}
+
+private enum class PickerFilter(val label: String) {
+    LIVE("Live Free"),
+    WIREGUARD("My WireGuard"),
+    ALL("All Countries")
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CountryPickerSheet(
     selectedCountryCode: String,
+    publicServers: List<PublicVpnServer>,
+    publicLoading: Boolean,
+    publicError: String?,
     profiles: List<VpnProfile>,
     latenciesMs: Map<String, Long>,
-    isPinging: Boolean,
-    onSelectCountry: (VpnCountry) -> Unit,
-    onMeasureLatencies: () -> Unit,
+    onSelectLiveCountry: (String, String, PublicVpnServer) -> Unit,
+    onSelectAuto: () -> Unit,
+    onSelectWireGuardProfile: (VpnProfile) -> Unit,
+    onRefreshPublicServers: () -> Unit,
     onRequestImportForCountry: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
-    var selectedRegion by remember { mutableStateOf(VpnRegion.ALL) }
-    var onlyWithServers by remember { mutableStateOf(false) }
+    var filter by remember { mutableStateOf(PickerFilter.LIVE) }
 
-    val profilesByCountry = remember(profiles) {
+    val wgByCountry = remember(profiles) {
         profiles.groupBy { it.countryCode?.uppercase() }
     }
-    val serverCounts = remember(profilesByCountry) {
-        profilesByCountry.mapNotNull { (k, v) -> if (k != null) k to v.size else null }.toMap()
-    }
-    val bestPingByCountry = remember(profilesByCountry, latenciesMs) {
-        profilesByCountry.mapNotNull { (code, list) ->
-            val best = list.mapNotNull { latenciesMs[it.id] }.minOrNull()
-            if (code != null && best != null) code to best else null
-        }.toMap()
+
+    val liveGroups = remember(publicServers, wgByCountry) {
+        publicServers
+            .groupBy { it.countryCode.uppercase() }
+            .map { (code, list) ->
+                val sample = list.first()
+                LiveCountryGroup(
+                    countryCode = code,
+                    countryName = sample.countryName,
+                    flag = sample.flag,
+                    servers = list.sortedByDescending { it.score },
+                    wireGuardCount = wgByCountry[code]?.size ?: 0
+                )
+            }
+            .sortedWith(
+                compareByDescending<LiveCountryGroup> { it.servers.size }
+                    .thenBy { it.bestPingMs ?: Int.MAX_VALUE }
+            )
     }
 
-    val filteredCountries = remember(query, selectedRegion, onlyWithServers, serverCounts) {
-        VpnCountries.filter(query, selectedRegion, onlyWithServers, serverCounts)
+    val q = query.trim().lowercase()
+
+    val filteredLive = remember(liveGroups, q) {
+        if (q.isEmpty()) liveGroups
+        else liveGroups.filter {
+            it.countryName.lowercase().contains(q) ||
+                it.countryCode.lowercase().contains(q)
+        }
     }
 
-    val selectedCountry = VpnCountries.fromCode(selectedCountryCode)
-    val selectedHasNoServer = selectedCountry.code != VpnCountries.AUTO_CODE &&
-        (serverCounts[selectedCountry.code] ?: 0) == 0
+    val filteredAllCountries = remember(q, liveGroups, wgByCountry) {
+        val liveCodes = liveGroups.map { it.countryCode }.toSet()
+        VpnCountries.ALL.filter { c ->
+            c.code !in liveCodes && (
+                q.isEmpty() ||
+                    c.name.lowercase().contains(q) ||
+                    c.code.lowercase().contains(q) ||
+                    c.city.lowercase().contains(q)
+                )
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -117,7 +161,7 @@ fun CountryPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.86f)
+                .fillMaxHeight(0.88f)
                 .padding(horizontal = 20.dp)
         ) {
             // Header
@@ -126,23 +170,29 @@ fun CountryPickerSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Select Country",
                         style = MaterialTheme.typography.headlineMedium
                     )
                     Text(
-                        text = "${VpnCountries.ALL.size} regions • ${profiles.size} WireGuard server(s) ready",
+                        text = if (publicServers.isNotEmpty()) {
+                            "${liveGroups.size} live countries • ${publicServers.size} free servers ready"
+                        } else if (publicLoading) {
+                            "Loading live free servers…"
+                        } else {
+                            "Tap Refresh to load free global servers"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextMuted
+                        color = if (publicServers.isNotEmpty()) EmeraldPrimary else TextMuted
                     )
                 }
 
                 IconButton(
-                    onClick = onMeasureLatencies,
-                    enabled = !isPinging && profiles.isNotEmpty()
+                    onClick = onRefreshPublicServers,
+                    enabled = !publicLoading
                 ) {
-                    if (isPinging) {
+                    if (publicLoading) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
@@ -151,8 +201,8 @@ fun CountryPickerSheet(
                     } else {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Test server latency",
-                            tint = if (profiles.isNotEmpty()) CyanAccent else TextMuted
+                            contentDescription = "Refresh live servers",
+                            tint = CyanAccent
                         )
                     }
                 }
@@ -164,10 +214,8 @@ fun CountryPickerSheet(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search country, city, or code (e.g. IN, US)…", color = TextMuted) },
-                leadingIcon = {
-                    Icon(Icons.Rounded.Search, contentDescription = null, tint = TextMuted)
-                },
+                placeholder = { Text("Search country (e.g. Japan, Korea, US)…", color = TextMuted) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = TextMuted) },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -184,39 +232,30 @@ fun CountryPickerSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Region filter chips
+            // Filter chips
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilterChip(
-                    selected = onlyWithServers,
-                    onClick = { onlyWithServers = !onlyWithServers },
-                    label = { Text("With Servers") },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = EmeraldPrimary.copy(alpha = 0.16f),
-                        selectedLabelColor = EmeraldPrimary,
-                        containerColor = ObsidianCard,
-                        labelColor = TextSecondary
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = onlyWithServers,
-                        borderColor = ObsidianBorder,
-                        selectedBorderColor = EmeraldPrimary.copy(alpha = 0.55f)
-                    )
-                )
-                VpnRegion.entries.forEach { region ->
-                    val selected = selectedRegion == region
+                PickerFilter.entries.forEach { chip ->
+                    val selected = filter == chip
                     FilterChip(
                         selected = selected,
-                        onClick = { selectedRegion = region },
-                        label = { Text(region.label) },
+                        onClick = { filter = chip },
+                        label = {
+                            Text(
+                                when (chip) {
+                                    PickerFilter.LIVE -> "Live Free (${liveGroups.size})"
+                                    PickerFilter.WIREGUARD -> "WireGuard (${profiles.size})"
+                                    PickerFilter.ALL -> "All Countries"
+                                }
+                            )
+                        },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = CyanAccent.copy(alpha = 0.16f),
-                            selectedLabelColor = CyanAccent,
+                            selectedContainerColor = EmeraldPrimary.copy(alpha = 0.16f),
+                            selectedLabelColor = EmeraldPrimary,
                             containerColor = ObsidianCard,
                             labelColor = TextSecondary
                         ),
@@ -224,59 +263,32 @@ fun CountryPickerSheet(
                             enabled = true,
                             selected = selected,
                             borderColor = ObsidianBorder,
-                            selectedBorderColor = CyanAccent.copy(alpha = 0.55f)
+                            selectedBorderColor = EmeraldPrimary.copy(alpha = 0.55f)
                         )
                     )
                 }
             }
 
-            // Honest notice when selected country has no WireGuard server configured
-            if (selectedHasNoServer) {
+            if (!publicError.isNullOrBlank() && publicServers.isEmpty()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = AmberConnecting.copy(alpha = 0.10f),
-                    border = BorderStroke(1.dp, AmberConnecting.copy(alpha = 0.4f)),
+                    shape = RoundedCornerShape(12.dp),
+                    color = RoseError.copy(alpha = 0.1f),
+                    border = BorderStroke(1.dp, RoseError.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.Info,
-                                contentDescription = null,
-                                tint = AmberConnecting,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "No WireGuard server for ${selectedCountry.flag} ${selectedCountry.name} yet",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = TextPrimary
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = "Encrypted DNS protects lookups but does not change your IP country. Import a WireGuard .conf file for ${selectedCountry.name} to route traffic there.",
+                            text = publicError,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
+                            color = TextPrimary,
+                            modifier = Modifier.weight(1f)
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Button(
-                            onClick = { onRequestImportForCountry(selectedCountry.code) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = EmeraldPrimary,
-                                contentColor = ObsidianBg
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.FileUpload,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Import .conf for ${selectedCountry.code}")
+                        TextButton(onClick = onRefreshPublicServers) {
+                            Text("Retry", color = CyanAccent)
                         }
                     }
                 }
@@ -286,57 +298,300 @@ fun CountryPickerSheet(
 
             LazyColumn(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(bottom = 24.dp),
+                contentPadding = PaddingValues(bottom = 26.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Fastest / Auto option
-                if (query.isBlank() && selectedRegion == VpnRegion.ALL && !onlyWithServers) {
-                    item(key = VpnCountries.AUTO_CODE) {
+                // Fastest / Auto card
+                if (filter != PickerFilter.WIREGUARD && q.isEmpty()) {
+                    item(key = "auto") {
                         val isAuto = selectedCountryCode.equals(VpnCountries.AUTO_CODE, ignoreCase = true)
-                        CountryRow(
-                            country = VpnCountries.AUTO,
-                            isSelected = isAuto,
-                            serverCount = profiles.size,
-                            pingMs = latenciesMs.values.minOrNull(),
-                            subtitleOverride = if (profiles.isNotEmpty()) {
-                                "Picks fastest of ${profiles.size} saved server(s)"
-                            } else {
-                                "Uses optimal Encrypted DNS resolver"
-                            },
-                            onClick = { onSelectCountry(VpnCountries.AUTO) }
-                        )
+                        val best = publicServers.firstOrNull()
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isAuto) ObsidianCardElevated else ObsidianCard,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isAuto) EmeraldPrimary.copy(alpha = 0.7f) else CyanAccent.copy(alpha = 0.35f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onSelectAuto)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(EmeraldPrimary.copy(alpha = 0.12f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("🌐", fontSize = 22.sp)
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "Fastest Free Server",
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        LiveBadge()
+                                    }
+                                    Text(
+                                        text = best?.let {
+                                            "Auto → ${it.flag} ${it.countryName} (${it.speedMbps.toInt()} Mbps)"
+                                        } ?: "Automatically picks the highest-score relay",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = TextSecondary
+                                    )
+                                }
+                                if (isAuto) {
+                                    Icon(
+                                        Icons.Rounded.CheckCircle,
+                                        contentDescription = null,
+                                        tint = EmeraldPrimary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
-                items(filteredCountries, key = { it.code }) { country ->
-                    val count = serverCounts[country.code] ?: 0
-                    val isSelected = selectedCountryCode.equals(country.code, ignoreCase = true)
-                    CountryRow(
-                        country = country,
-                        isSelected = isSelected,
-                        serverCount = count,
-                        pingMs = bestPingByCountry[country.code],
-                        onClick = { onSelectCountry(country) }
-                    )
-                }
+                // Live free VPNGate countries (instant connect, zero files needed!)
+                if (filter == PickerFilter.LIVE || filter == PickerFilter.ALL) {
+                    if (publicLoading && filteredLive.isEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 36.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    CircularProgressIndicator(color = EmeraldPrimary)
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Text(
+                                        text = "Fetching live global VPN relays…",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = TextSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
 
-                if (filteredCountries.isEmpty()) {
-                    item {
-                        Box(
+                    items(filteredLive, key = { "live-${it.countryCode}" }) { group ->
+                        val isSelected = selectedCountryCode.equals(group.countryCode, ignoreCase = true)
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isSelected) ObsidianCardElevated else ObsidianCard,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSelected) EmeraldPrimary.copy(alpha = 0.7f) else ObsidianBorder
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 32.dp),
-                            contentAlignment = Alignment.Center
+                                .clickable {
+                                    onSelectLiveCountry(
+                                        group.countryCode,
+                                        group.countryName,
+                                        group.bestServer
+                                    )
+                                }
                         ) {
-                            Text(
-                                text = if (onlyWithServers) {
-                                    "No saved WireGuard servers match this filter."
-                                } else {
-                                    "No countries found matching \"$query\"."
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextMuted
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(ObsidianBg),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(group.flag, fontSize = 22.sp)
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = group.countryName,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        LiveBadge()
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "${group.servers.size} live",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = EmeraldPrimary
+                                        )
+                                        if (group.topSpeedMbps >= 1f) {
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Icon(
+                                                Icons.Rounded.Speed,
+                                                contentDescription = null,
+                                                tint = CyanAccent,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(3.dp))
+                                            Text(
+                                                text = "${group.topSpeedMbps.toInt()} Mbps",
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontFamily = FontFamily.Monospace
+                                                ),
+                                                color = CyanAccent
+                                            )
+                                        }
+                                    }
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    group.bestPingMs?.let { ping ->
+                                        val pingColor = when {
+                                            ping < 80 -> EmeraldPrimary
+                                            ping < 180 -> AmberConnecting
+                                            else -> RoseError
+                                        }
+                                        Text(
+                                            text = "$ping ms",
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontFamily = FontFamily.Monospace
+                                            ),
+                                            color = pingColor
+                                        )
+                                    }
+                                    Text(
+                                        text = "${group.bestServer.sessions} users",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextMuted
+                                    )
+                                }
+                                if (isSelected) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Icon(
+                                        Icons.Rounded.CheckCircle,
+                                        contentDescription = "Selected",
+                                        tint = EmeraldPrimary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Custom WireGuard profiles section
+                if (filter == PickerFilter.WIREGUARD) {
+                    if (profiles.isEmpty()) {
+                        item {
+                            ObsidianCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text("No custom WireGuard profiles yet", style = MaterialTheme.typography.titleMedium)
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        "Use the Live Free tab to connect instantly with zero files — or import your own WireGuard .conf here.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = TextSecondary
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    TextButton(onClick = { onRequestImportForCountry("") }) {
+                                        Icon(Icons.Rounded.FileUpload, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Import .conf", color = EmeraldPrimary)
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        items(profiles, key = { "wg-${it.id}" }) { profile ->
+                            val flag = VpnCountries.findOrNull(profile.countryCode)?.flag ?: "🔒"
+                            val ping = latenciesMs[profile.id]
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = ObsidianCard,
+                                border = BorderStroke(1.dp, ObsidianBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelectWireGuardProfile(profile) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(flag, fontSize = 22.sp)
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(profile.name, style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            profile.endpoint,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                            color = CyanAccent
+                                        )
+                                    }
+                                    if (ping != null) {
+                                        Text(
+                                            "$ping ms",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                                            color = EmeraldPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Remaining countries (only shown in "All Countries" tab)
+                if (filter == PickerFilter.ALL && filteredAllCountries.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "CUSTOM WIREGUARD ONLY (NO FREE RELAY ONLINE RIGHT NOW)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
+                        )
+                    }
+                    items(filteredAllCountries, key = { "all-${it.code}" }) { country ->
+                        val wgCount = wgByCountry[country.code]?.size ?: 0
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = ObsidianCard.copy(alpha = 0.7f),
+                            border = BorderStroke(1.dp, ObsidianBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val match = wgByCountry[country.code]?.firstOrNull()
+                                    if (match != null) onSelectWireGuardProfile(match)
+                                    else onRequestImportForCountry(country.code)
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(country.flag, fontSize = 20.sp)
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(country.name, style = MaterialTheme.typography.titleMedium, color = TextSecondary)
+                                    Text(country.city, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                                }
+                                Text(
+                                    text = if (wgCount > 0) "$wgCount WG" else "Add .conf",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (wgCount > 0) CyanAccent else TextMuted
+                                )
+                            }
                         }
                     }
                 }
@@ -346,105 +601,28 @@ fun CountryPickerSheet(
 }
 
 @Composable
-private fun CountryRow(
-    country: VpnCountry,
-    isSelected: Boolean,
-    serverCount: Int,
-    pingMs: Long?,
-    subtitleOverride: String? = null,
-    onClick: () -> Unit
-) {
+private fun LiveBadge() {
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = if (isSelected) ObsidianCardElevated else ObsidianCard,
-        border = BorderStroke(
-            1.dp,
-            if (isSelected) EmeraldPrimary.copy(alpha = 0.65f) else ObsidianBorder
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
+        shape = RoundedCornerShape(100.dp),
+        color = EmeraldPrimary.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.4f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(ObsidianBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(text = country.flag, fontSize = 21.sp)
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = country.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (country.code != VpnCountries.AUTO_CODE) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = country.code,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace
-                            ),
-                            color = TextMuted
-                        )
-                    }
-                }
-                Text(
-                    text = subtitleOverride ?: country.city,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Column(horizontalAlignment = Alignment.End) {
-                if (pingMs != null) {
-                    val pingColor = when {
-                        pingMs < 80L -> EmeraldPrimary
-                        pingMs < 180L -> AmberConnecting
-                        else -> RoseError
-                    }
-                    Text(
-                        text = "${pingMs} ms",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = FontFamily.Monospace
-                        ),
-                        color = pingColor
-                    )
-                }
-                if (country.code != VpnCountries.AUTO_CODE) {
-                    Text(
-                        text = when {
-                            serverCount == 1 -> "1 server"
-                            serverCount > 1 -> "$serverCount servers"
-                            else -> "No server"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (serverCount > 0) EmeraldPrimary else TextMuted
-                    )
-                }
-            }
-
-            if (isSelected) {
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = "Selected",
-                    tint = EmeraldPrimary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(EmeraldPrimary)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = "LIVE",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                color = EmeraldPrimary
+            )
         }
     }
 }
