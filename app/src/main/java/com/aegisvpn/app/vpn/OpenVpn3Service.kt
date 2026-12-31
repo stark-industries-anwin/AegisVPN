@@ -16,8 +16,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import net.openvpn.ovpn3.ClientAPI_Config
 import net.openvpn.ovpn3.ClientAPI_Event
+import net.openvpn.ovpn3.ClientAPI_ExternalPKICertRequest
+import net.openvpn.ovpn3.ClientAPI_ExternalPKISignRequest
+import net.openvpn.ovpn3.ClientAPI_LogInfo
 import net.openvpn.ovpn3.ClientAPI_OpenVPNClient
 import net.openvpn.ovpn3.ClientAPI_ProvideCreds
+import net.openvpn.ovpn3.ClientAPI_StringVec
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -349,10 +353,48 @@ class OpenVpn3Service : VpnService() {
 
             override fun tun_builder_persist(): Boolean = true
 
+            override fun tun_builder_get_local_networks(ipv6: Boolean): ClientAPI_StringVec =
+                ClientAPI_StringVec()
+
+            override fun tun_builder_establish_lite() {}
+
+            override fun tun_builder_set_route_metric_default(metric: Int): Boolean = true
+
+            override fun tun_builder_add_proxy_bypass(bypassHost: String?): Boolean = true
+
+            override fun tun_builder_set_proxy_auto_config_url(url: String?): Boolean = true
+
+            override fun tun_builder_set_proxy_http(host: String?, port: Int): Boolean = true
+
+            override fun tun_builder_set_proxy_https(host: String?, port: Int): Boolean = true
+
+            override fun tun_builder_add_wins_server(address: String?): Boolean = true
+
+            override fun tun_builder_set_allow_family(af: Int, allow: Boolean): Boolean = true
+
+            override fun tun_builder_set_adapter_domain_suffix(name: String?): Boolean = true
+
             override fun tun_builder_teardown(disconnect: Boolean) {
                 if (disconnect) {
                     isConnected.set(false)
                 }
+            }
+
+            override fun log(loginfo: ClientAPI_LogInfo?) {
+                val text = loginfo?.text?.trim().orEmpty()
+                if (text.isNotEmpty()) {
+                    Log.d(TAG, "ovpn3: $text")
+                }
+            }
+
+            override fun pause_on_connection_timeout(): Boolean = false
+
+            override fun external_pki_cert_request(req: ClientAPI_ExternalPKICertRequest?) {
+                Log.d(TAG, "external_pki_cert_request ignored")
+            }
+
+            override fun external_pki_sign_request(req: ClientAPI_ExternalPKISignRequest?) {
+                Log.d(TAG, "external_pki_sign_request ignored")
             }
 
             override fun event(ev: ClientAPI_Event?) {
