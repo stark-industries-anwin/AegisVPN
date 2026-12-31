@@ -12,8 +12,8 @@ android {
         applicationId = "com.aegisvpn.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -21,10 +21,33 @@ android {
         }
     }
 
+    signingConfigs {
+        val keystoreFile = System.getenv("RELEASE_KEYSTORE_FILE")
+        val keystorePass = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+        val keyAliasVal = System.getenv("RELEASE_KEY_ALIAS")
+        val keyPassVal = System.getenv("RELEASE_KEY_PASSWORD")
+        if (!keystoreFile.isNullOrBlank() &&
+            !keystorePass.isNullOrBlank() &&
+            !keyAliasVal.isNullOrBlank() &&
+            !keyPassVal.isNullOrBlank()
+        ) {
+            create("release") {
+                storeFile = file(keystoreFile)
+                storePassword = keystorePass
+                keyAlias = keyAliasVal
+                keyPassword = keyPassVal
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = false
+            isShrinkResources = false
+            val releaseSigning = signingConfigs.findByName("release")
+            if (releaseSigning != null) {
+                signingConfig = releaseSigning
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

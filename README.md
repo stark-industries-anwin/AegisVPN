@@ -28,7 +28,7 @@ Grab the latest installable APK from **[GitHub Releases](https://github.com/star
   - **Quick Settings Tile** (`AegisTileService`) and **Auto-connect on boot** (`BootReceiver`).
   - Direct shortcut to Android system VPN settings for Always-on VPN & Kill Switch.
 
-> **Signing note for in-place updates:** Android requires updates installed over an existing app to share the same signing certificate. For seamless upgrades from CI-built releases, configure a persistent release keystore in GitHub Secrets rather than mixing local and CI debug keys.
+> **Release Signing:** All releases from `v1.4.0` onward are signed with a persistent release keystore stored in GitHub Actions Secrets (`SHA-256: 62:9A:D5:A8:3E:38:77:A2:99:9A:93:F7:98:A4:36:23:0B:7F:9D:CC:7D:E4:5E:E2:33:4F:A0:1B:BA:7C:44:B3`), enabling seamless one-tap in-place auto-updates. If upgrading from `v1.3.0` or earlier (which used ephemeral debug keys), uninstall once and install `v1.4.0`.
 
 ## Build & Install
 
