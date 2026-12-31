@@ -115,7 +115,7 @@ class DnsVpnService : VpnService() {
 
         val notification = VpnNotifications.buildNotification(
             context = this,
-            title = "AegisVPN • Encrypted DNS",
+            title = "ANWIN VPN • Encrypted DNS",
             subtitle = "Connecting to ${provider.displayName}…",
             connectedSinceMs = 0L,
             dnsQueries = 0L
@@ -135,7 +135,7 @@ class DnsVpnService : VpnService() {
             try {
                 val settings = app.preferences.current()
                 val builder = Builder()
-                    .setSession("AegisVPN (${provider.displayName} DoH)")
+                    .setSession("ANWIN VPN (${provider.displayName} DoH)")
                     .setMtu(TUN_MTU)
                     .addAddress(TUN_ADDRESS, 32)
                     .addDnsServer(VIRTUAL_DNS)

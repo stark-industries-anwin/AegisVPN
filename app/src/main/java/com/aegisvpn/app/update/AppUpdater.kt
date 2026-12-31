@@ -53,7 +53,7 @@ sealed interface UpdateState {
 }
 
 /**
- * Checks GitHub Releases for newer AegisVPN builds, downloads the APK into
+ * Checks GitHub Releases for newer ANWIN VPN builds, downloads the APK into
  * app cache storage (no storage permission needed), verifies SHA-256 when provided,
  * and launches the system package installer via FileProvider.
  */
@@ -129,7 +129,7 @@ class AppUpdater(private val context: Context) {
                 releaseNotes = root.optString("body").trim().ifBlank { "Bug fixes and improvements." },
                 htmlUrl = root.optString("html_url").trim(),
                 apkDownloadUrl = downloadUrl,
-                apkFileName = apkAsset.optString("name", "AegisVPN-$tagName.apk"),
+                apkFileName = apkAsset.optString("name", "ANWIN-VPN-$tagName.apk"),
                 apkSizeBytes = apkAsset.optLong("size", 0L),
                 expectedSha256 = sha256
             )
@@ -157,7 +157,7 @@ class AppUpdater(private val context: Context) {
             val request = Request.Builder()
                 .url(LATEST_RELEASE_API)
                 .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "AegisVPN/$currentVersion")
+                .header("User-Agent", "ANWIN-VPN/$currentVersion")
                 .build()
 
             client.newCall(request).execute().use { response ->
@@ -212,7 +212,7 @@ class AppUpdater(private val context: Context) {
 
             val request = Request.Builder()
                 .url(release.apkDownloadUrl)
-                .header("User-Agent", "AegisVPN/${BuildConfig.VERSION_NAME}")
+                .header("User-Agent", "ANWIN-VPN/${BuildConfig.VERSION_NAME}")
                 .build()
 
             client.newCall(request).execute().use { response ->

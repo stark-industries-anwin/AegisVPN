@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AegisVPN"
+rootProject.name = "ANWIN VPN"
 include(":app")

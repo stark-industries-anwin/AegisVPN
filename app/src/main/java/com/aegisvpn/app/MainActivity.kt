@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity() {
 
     private fun installUpdateApk(apkFile: java.io.File) {
         if (!viewModel.canInstallPackages()) {
-            viewModel.showMessage("Allow AegisVPN to install updates, then tap Install Now again")
+            viewModel.showMessage("Allow ANWIN VPN to install updates, then tap Install Now again")
             runCatching { startActivity(viewModel.buildInstallSettingsIntent()) }
             return
         }
@@ -195,15 +195,15 @@ class MainActivity : ComponentActivity() {
                 ) { result ->
                     when (result) {
                         StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ->
-                            viewModel.showMessage("AegisVPN tile added to Quick Settings")
+                            viewModel.showMessage("ANWIN VPN tile added to Quick Settings")
                         StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED ->
-                            viewModel.showMessage("AegisVPN tile is already in Quick Settings")
+                            viewModel.showMessage("ANWIN VPN tile is already in Quick Settings")
                         else -> Unit
                     }
                 }
                 return
             }
         }
-        viewModel.showMessage("Swipe down twice, tap Edit, and drag the AegisVPN tile into Quick Settings")
+        viewModel.showMessage("Swipe down twice, tap Edit, and drag the ANWIN VPN tile into Quick Settings")
     }
 }

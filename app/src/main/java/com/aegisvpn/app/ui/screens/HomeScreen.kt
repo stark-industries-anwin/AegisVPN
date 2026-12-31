@@ -131,7 +131,7 @@ fun HomeScreen(
             ) {
                 Column {
                     Text(
-                        text = "AEGISVPN",
+                        text = "ANWIN VPN",
                         style = MaterialTheme.typography.titleLarge.copy(
                             letterSpacing = 2.5.sp,
                             fontWeight = FontWeight.Bold

@@ -71,7 +71,7 @@ fun UpdateDialog(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "AegisVPN ${release.tagName} (${Formatters.bytes(release.apkSizeBytes)})",
+                            text = "ANWIN VPN ${release.tagName} (${Formatters.bytes(release.apkSizeBytes)})",
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontFamily = FontFamily.Monospace
                             ),
@@ -144,7 +144,7 @@ fun UpdateDialog(
                 title = { Text("Ready to Install", color = TextPrimary) },
                 text = {
                     Text(
-                        text = "AegisVPN ${updateState.release.tagName} has been downloaded and verified. Tap Install to upgrade.",
+                        text = "ANWIN VPN ${updateState.release.tagName} has been downloaded and verified. Tap Install to upgrade.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )

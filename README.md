@@ -1,4 +1,4 @@
-# AegisVPN (Android)
+# ANWIN VPN (Android)
 
 A modern dark-obsidian Android VPN app combining a **WireGuard Go client** with a **zero-server Encrypted DNS (DNS-over-HTTPS) shield**.
 

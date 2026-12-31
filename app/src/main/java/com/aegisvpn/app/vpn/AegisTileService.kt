@@ -59,21 +59,21 @@ class AegisTileService : TileService() {
         when (state.status) {
             VpnStatus.CONNECTED -> {
                 tile.state = Tile.STATE_ACTIVE
-                tile.label = "AegisVPN"
+                tile.label = "ANWIN VPN"
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     tile.subtitle = state.activeLabel
                 }
             }
             VpnStatus.CONNECTING -> {
                 tile.state = Tile.STATE_UNAVAILABLE
-                tile.label = "AegisVPN"
+                tile.label = "ANWIN VPN"
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     tile.subtitle = "Connecting…"
                 }
             }
             else -> {
                 tile.state = Tile.STATE_INACTIVE
-                tile.label = "AegisVPN"
+                tile.label = "ANWIN VPN"
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     tile.subtitle = "Off"
                 }

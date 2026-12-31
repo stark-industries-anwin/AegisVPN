@@ -204,7 +204,7 @@ fun SettingsScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Add Quick Settings Tile", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Toggle AegisVPN directly from your notification shade",
+                        "Toggle ANWIN VPN directly from your notification shade",
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
@@ -225,7 +225,7 @@ fun SettingsScreen(
             ToggleSettingRow(
                 icon = Icons.Rounded.SystemUpdate,
                 title = "Automatic update check",
-                subtitle = "Check GitHub Releases automatically when you open AegisVPN",
+                subtitle = "Check GitHub Releases automatically when you open ANWIN VPN",
                 checked = settings.autoCheckUpdates,
                 onCheckedChange = onToggleAutoCheckUpdates
             )
@@ -274,7 +274,7 @@ fun SettingsScreen(
                 Icon(Icons.Rounded.Shield, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
-                    Text("AegisVPN v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
+                    Text("ANWIN VPN v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
                     Text(
                         "Zero telemetry • Profiles encrypted with hardware-backed Android Keystore • Powered by WireGuard Go & RFC 8484 DoH",
                         style = MaterialTheme.typography.bodyMedium,
