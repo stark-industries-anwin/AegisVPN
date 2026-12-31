@@ -67,6 +67,20 @@
                 android:value="Encrypted DNS-over-HTTPS VPN tunnel service" />
         </service>
 
+        <!-- Built-in single-process OpenVPN 3 VpnService for live free global servers -->
+        <service
+            android:name=".vpn.OpenVpn3Service"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="OpenVPN 3 encrypted VPN tunnel service" />
+        </service>
+
         <!-- Persistent status & traffic monitor foreground service for WireGuard sessions -->
         <service
             android:name=".vpn.VpnMonitorService"

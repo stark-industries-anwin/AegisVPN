@@ -4,7 +4,6 @@ import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.TrafficStats
 import android.net.VpnService
 import android.service.quicksettings.TileService
 import android.util.Log
@@ -12,15 +11,11 @@ import androidx.core.content.ContextCompat
 import com.aegisvpn.app.data.ProfileRepository
 import com.aegisvpn.app.data.VpnGateRepository
 import com.aegisvpn.app.data.VpnPreferences
-import com.aegisvpn.app.model.SplitTunnelMode
 import com.aegisvpn.app.model.TrafficSample
 import com.aegisvpn.app.model.VpnMode
 import com.aegisvpn.app.model.VpnRuntimeState
 import com.aegisvpn.app.model.VpnStats
 import com.aegisvpn.app.model.VpnStatus
-import com.tim.basevpn.state.ConnectionState
-import com.tim.openvpn.configuration.OpenVPNConfig
-import com.tim.openvpn.connection.OpenVPNConnection
 import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
 import kotlinx.coroutines.CoroutineScope
@@ -36,8 +31,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Unified coordinator for all three VPN engines:
- * - Global Free VPN (VPNGate OpenVPN 3 via io.github.tim06:openvpn)
+ * Unified coordinator for all three single-process VPN engines:
+ * - Global Free VPN (VPNGate via direct OpenVpn3Service)
  * - Encrypted DNS (DoH via DnsVpnService)
  * - Custom WireGuard (com.wireguard.android.backend.GoBackend)
  */
@@ -58,67 +53,6 @@ class VpnController(
 
     private val wireGuardBackend: GoBackend by lazy { GoBackend(context.applicationContext) }
     private var statsJob: Job? = null
-
-    private val openVpnConnection: OpenVPNConnection by lazy {
-        OpenVPNConnection(context.applicationContext) { connState ->
-            Log.d(TAG, "OpenVPN state -> $connState")
-            when (connState) {
-                ConnectionState.CONNECTED -> {
-                    val since = if (_state.value.stats.connectedSinceMs > 0L) {
-                        _state.value.stats.connectedSinceMs
-                    } else {
-                        System.currentTimeMillis()
-                    }
-                    _state.update {
-                        it.copy(
-                            status = VpnStatus.CONNECTED,
-                            errorMessage = null,
-                            stats = it.stats.copy(connectedSinceMs = since)
-                        )
-                    }
-                    startStatsLoop(VpnMode.FREE_SERVERS)
-                    requestTileRefresh()
-                }
-                ConnectionState.CONNECTING -> {
-                    _state.update {
-                        if (it.activeMode == VpnMode.FREE_SERVERS) {
-                            it.copy(status = VpnStatus.CONNECTING, errorMessage = null)
-                        } else it
-                    }
-                    requestTileRefresh()
-                }
-                ConnectionState.DISCONNECTING -> {
-                    _state.update {
-                        if (it.activeMode == VpnMode.FREE_SERVERS) {
-                            it.copy(status = VpnStatus.DISCONNECTING)
-                        } else it
-                    }
-                }
-                ConnectionState.DISCONNECTED, ConnectionState.IDLE -> {
-                    if (_state.value.activeMode == VpnMode.FREE_SERVERS &&
-                        _state.value.status != VpnStatus.ERROR
-                    ) {
-                        stopStatsLoop()
-                        _state.update {
-                            it.copy(status = VpnStatus.DISCONNECTED, stats = VpnStats())
-                        }
-                        requestTileRefresh()
-                    }
-                }
-                ConnectionState.PERMISSION_NOT_GRANTED -> {
-                    stopStatsLoop()
-                    _state.update {
-                        it.copy(
-                            status = VpnStatus.ERROR,
-                            errorMessage = "Android VPN permission is required. Please tap Connect again."
-                        )
-                    }
-                    requestTileRefresh()
-                }
-                ConnectionState.READYFORCONNECT -> Unit
-            }
-        }
-    }
 
     private val wgTunnel = object : Tunnel {
         override fun getName(): String = "aegis0"
@@ -185,10 +119,13 @@ class VpnController(
         _state.update { it.copy(status = VpnStatus.DISCONNECTING, errorMessage = null) }
         stopStatsLoop()
 
-        // Stop OpenVPN if active
-        runCatching { openVpnConnection.stop() }
+        if (OpenVpn3Service.isRunning.get()) {
+            val stopIntent = Intent(context, OpenVpn3Service::class.java).apply {
+                action = OpenVpn3Service.ACTION_STOP
+            }
+            runCatching { context.startService(stopIntent) }
+        }
 
-        // Stop Encrypted DNS if active
         if (DnsVpnService.isRunning.get()) {
             val stopIntent = Intent(context, DnsVpnService::class.java).apply {
                 action = DnsVpnService.ACTION_STOP
@@ -197,7 +134,6 @@ class VpnController(
         }
 
         scope.launch(Dispatchers.IO) {
-            // Stop WireGuard if active
             runCatching {
                 if (wireGuardBackend.getState(wgTunnel) == Tunnel.State.UP) {
                     wireGuardBackend.setState(wgTunnel, Tunnel.State.DOWN, null)
@@ -216,8 +152,11 @@ class VpnController(
     }
 
     private suspend fun stopOtherEngines(keepMode: VpnMode) {
-        if (keepMode != VpnMode.FREE_SERVERS) {
-            runCatching { openVpnConnection.stop() }
+        if (keepMode != VpnMode.FREE_SERVERS && OpenVpn3Service.isRunning.get()) {
+            val stopIntent = Intent(context, OpenVpn3Service::class.java).apply {
+                action = OpenVpn3Service.ACTION_STOP
+            }
+            runCatching { context.startService(stopIntent) }
         }
         if (keepMode != VpnMode.ENCRYPTED_DNS && DnsVpnService.isRunning.get()) {
             val stopIntent = Intent(context, DnsVpnService::class.java).apply {
@@ -240,8 +179,8 @@ class VpnController(
         _state.value = VpnRuntimeState(
             status = VpnStatus.CONNECTING,
             activeMode = VpnMode.FREE_SERVERS,
-            activeLabel = "Finding live server…",
-            activeEndpoint = "VPNGate Directory",
+            activeLabel = "Connecting to live relay…",
+            activeEndpoint = "OpenVPN 3",
             errorMessage = null,
             stats = VpnStats(connectedSinceMs = now)
         )
@@ -249,74 +188,14 @@ class VpnController(
 
         scope.launch(Dispatchers.IO) {
             stopOtherEngines(VpnMode.FREE_SERVERS)
-
-            // Ensure live server list is loaded
-            if (vpnGateRepository.servers.value.isEmpty()) {
-                vpnGateRepository.loadCached()
-            }
-            if (vpnGateRepository.servers.value.isEmpty()) {
-                vpnGateRepository.refresh(force = true)
-            }
-
-            val server = vpnGateRepository.getById(preferredServerId)?.takeIf {
-                countryCode.equals("AUTO", ignoreCase = true) ||
-                    it.countryCode.equals(countryCode, ignoreCase = true)
-            } ?: vpnGateRepository.getBestForCountry(countryCode)
-                ?: vpnGateRepository.servers.value.firstOrNull()
-
-            if (server == null) {
-                _state.update {
-                    it.copy(
-                        status = VpnStatus.ERROR,
-                        activeMode = VpnMode.FREE_SERVERS,
-                        errorMessage = "Could not load live public servers. Check internet and tap Refresh.",
-                        stats = VpnStats()
-                    )
+            val intent = Intent(context, OpenVpn3Service::class.java).apply {
+                action = OpenVpn3Service.ACTION_START
+                putExtra(OpenVpn3Service.EXTRA_COUNTRY_CODE, countryCode)
+                if (!preferredServerId.isNullOrBlank()) {
+                    putExtra(OpenVpn3Service.EXTRA_SERVER_ID, preferredServerId)
                 }
-                requestTileRefresh()
-                return@launch
             }
-
-            val settings = preferences.current()
-            val allowedApps: Set<String> = when (settings.splitTunnelMode) {
-                SplitTunnelMode.INCLUDE -> settings.splitTunnelApps.filter { it != context.packageName }.toSet()
-                else -> emptySet()
-            }
-
-            _state.update {
-                it.copy(
-                    status = VpnStatus.CONNECTING,
-                    activeMode = VpnMode.FREE_SERVERS,
-                    activeLabel = "${server.flag} ${server.countryName}",
-                    activeEndpoint = "${server.ip} • OpenVPN",
-                    errorMessage = null,
-                    stats = VpnStats(connectedSinceMs = System.currentTimeMillis())
-                )
-            }
-
-            try {
-                val config = OpenVPNConfig(
-                    name = "${server.countryName} (${server.hostName})",
-                    configuration = server.ovpnConfig
-                )
-                openVpnConnection.start(
-                    config,
-                    allowedApps,
-                    null,
-                    null
-                )
-            } catch (e: Exception) {
-                Log.e(TAG, "OpenVPN start failed", e)
-                _state.update {
-                    it.copy(
-                        status = VpnStatus.ERROR,
-                        activeMode = VpnMode.FREE_SERVERS,
-                        errorMessage = e.message ?: "Failed to start OpenVPN connection",
-                        stats = VpnStats()
-                    )
-                }
-                requestTileRefresh()
-            }
+            ContextCompat.startForegroundService(context, intent)
         }
     }
 
@@ -450,8 +329,6 @@ class VpnController(
     private fun startStatsLoop(mode: VpnMode) {
         stopStatsLoop()
         statsJob = scope.launch(Dispatchers.IO) {
-            val baseTotalRx = TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
-            val baseTotalTx = TrafficStats.getTotalTxBytes().coerceAtLeast(0L)
             var lastRx = 0L
             var lastTx = 0L
             var firstTick = true
@@ -480,9 +357,13 @@ class VpnController(
                         )
                     }
                     VpnMode.FREE_SERVERS -> {
-                        val curRx = (TrafficStats.getTotalRxBytes().coerceAtLeast(0L) - baseTotalRx).coerceAtLeast(0L)
-                        val curTx = (TrafficStats.getTotalTxBytes().coerceAtLeast(0L) - baseTotalTx).coerceAtLeast(0L)
-                        StatsSnapshot(curRx, curTx, 0L, 0L)
+                        OpenVpn3Service.refreshTransportStats()
+                        StatsSnapshot(
+                            rx = OpenVpn3Service.rxBytes.get(),
+                            tx = OpenVpn3Service.txBytes.get(),
+                            queries = 0L,
+                            blocked = 0L
+                        )
                     }
                 }
 
@@ -508,21 +389,39 @@ class VpnController(
                     )
                 }
 
-                if (mode == VpnMode.ENCRYPTED_DNS && tickCount % 2 == 0) {
+                if (tickCount % 2 == 0) {
                     val s = _state.value
                     val manager = context.getSystemService(NotificationManager::class.java)
-                    manager?.notify(
-                        VpnNotifications.NOTIFICATION_ID,
-                        VpnNotifications.buildNotification(
-                            context = context,
-                            title = "Protected • ${s.activeLabel}",
-                            subtitle = "Encrypted DNS active",
-                            connectedSinceMs = s.stats.connectedSinceMs,
-                            rxBytesPerSec = rxRate,
-                            txBytesPerSec = txRate,
-                            dnsQueries = queries
-                        )
-                    )
+                    when (mode) {
+                        VpnMode.ENCRYPTED_DNS -> {
+                            manager?.notify(
+                                VpnNotifications.NOTIFICATION_ID,
+                                VpnNotifications.buildNotification(
+                                    context = context,
+                                    title = "Protected • ${s.activeLabel}",
+                                    subtitle = "Encrypted DNS active",
+                                    connectedSinceMs = s.stats.connectedSinceMs,
+                                    rxBytesPerSec = rxRate,
+                                    txBytesPerSec = txRate,
+                                    dnsQueries = queries
+                                )
+                            )
+                        }
+                        VpnMode.FREE_SERVERS -> {
+                            manager?.notify(
+                                VpnNotifications.NOTIFICATION_ID,
+                                VpnNotifications.buildNotification(
+                                    context = context,
+                                    title = "Protected • ${s.activeLabel}",
+                                    subtitle = s.activeEndpoint,
+                                    connectedSinceMs = s.stats.connectedSinceMs,
+                                    rxBytesPerSec = rxRate,
+                                    txBytesPerSec = txRate
+                                )
+                            )
+                        }
+                        VpnMode.WIREGUARD -> Unit
+                    }
                 }
             }
         }

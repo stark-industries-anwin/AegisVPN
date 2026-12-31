@@ -270,7 +270,7 @@ fun HomeScreen(
             Text(
                 text = when (runtime.status) {
                     VpnStatus.CONNECTED -> "Tap shield to disconnect"
-                    VpnStatus.CONNECTING -> "Establishing encrypted route…"
+                    VpnStatus.CONNECTING -> runtime.activeEndpoint.ifBlank { "Establishing encrypted route…" }
                     VpnStatus.DISCONNECTING -> "Closing tunnel cleanly…"
                     else -> "Tap power to protect this phone"
                 },
