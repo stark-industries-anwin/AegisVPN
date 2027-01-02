@@ -61,7 +61,7 @@ class AppUpdater(private val context: Context) {
 
     companion object {
         const val GITHUB_OWNER = "stark-industries-anwin"
-        const val GITHUB_REPO = "AegisVPN"
+        const val GITHUB_REPO = "ANWIN-VPN"
         private const val LATEST_RELEASE_API =
             "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
         private const val UPDATES_DIR = "updates"

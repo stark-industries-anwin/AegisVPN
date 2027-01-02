@@ -4,7 +4,7 @@ A modern dark-obsidian Android VPN app combining a **WireGuard Go client** with 
 
 ## Download
 
-Grab the latest installable APK from **[GitHub Releases](https://github.com/stark-industries-anwin/AegisVPN/releases/latest)**.
+Grab the latest installable APK from **[GitHub Releases](https://github.com/stark-industries-anwin/ANWIN-VPN/releases/latest)**.
 
 ## Features
 
@@ -20,7 +20,7 @@ Grab the latest installable APK from **[GitHub Releases](https://github.com/star
   - Profiles are encrypted at rest with hardware-backed **Android Keystore AES-256-GCM**.
 - **Split Tunneling**: `All Apps`, `Exclude Apps`, or `Include Only` modes with search and real installed app icons.
 - **Automatic In-App Updates**:
-  - Checks [GitHub Releases](https://github.com/stark-industries-anwin/AegisVPN/releases/latest) automatically on launch (throttled to every 6 hours, toggleable in **Settings**).
+  - Checks [GitHub Releases](https://github.com/stark-industries-anwin/ANWIN-VPN/releases/latest) automatically on launch (throttled to every 6 hours, toggleable in **Settings**).
   - Manual **Check for updates** option with live download progress, SHA-256 verification (when GitHub provides asset digests), and one-tap installation via `FileProvider`.
   - Pushing a `v*` tag triggers [android-release.yml](.github/workflows/android-release.yml) to run tests, build the APK, and publish a new GitHub Release automatically.
 - **Live Telemetry & Controls**:
